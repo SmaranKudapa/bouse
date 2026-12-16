@@ -12,8 +12,9 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
   )
-  ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 )
+rem Quick when everything is already installed; picks up new requirements after a git pull.
+".venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt
 
 ".venv\Scripts\python.exe" server.py %*
 pause
