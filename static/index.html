@@ -1069,49 +1069,99 @@
   }
 
   // ---- desk mode: slide the phone around like a mouse, hands free.
-  // The accelerometer gives acceleration; integrating it gives velocity, then
-  // distance. Integration drifts, so each slide is treated as one "stroke":
-  // velocity builds while you push, can't flip backwards while you brake,
-  // and snaps to zero the moment the phone is still.
-  const desk = { vx: 0, vy: 0, fx: 0, fy: 0, still: 0, block: {}, grav: null, liftUntil: 0 };
+  // 1. Work out the desk's surface from gravity, and measure acceleration along
+  //    it. A case or camera bump that tilts the phone then doesn't matter, and
+  //    rocking on the bump (up/down motion) is ignored.
+  // 2. Learn this phone's sensor noise and bias while it rests, so "still"
+  //    means still for *this* phone.
+  // 3. Integrate acceleration into velocity only while you're pushing; the
+  //    moment you stop pushing it drains away fast, and when the phone is
+  //    still it's exactly zero. That's what keeps drift out.
+  const desk = {
+    vx: 0, vy: 0, fx: 0, fy: 0, still: 0, pushing: 0, block: {}, grav: null,
+    rest: null, restAge: 0, bx: 0, by: 0, noise: 0.12, liftUntil: 0,
+  };
+  const unit = (v) => { const n = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   function deskMotion(e, dt, now) {
     const g = e.accelerationIncludingGravity;
     if (!dt || !g || g.z == null) return;
-    // Some browsers leave out gravity-free acceleration; then subtract a
-    // slowly tracked gravity ourselves.
-    desk.grav = desk.grav ? desk.grav.map((v, i) => v + ([g.x, g.y, g.z][i] - v) * 0.04) : [g.x, g.y, g.z];
+    const gv = [g.x, g.y, g.z];
+    desk.grav = desk.grav ? desk.grav.map((v, i) => v + (gv[i] - v) * 0.05) : gv;
     let a = e.acceleration;
-    if (!a || a.x == null) a = { x: g.x - desk.grav[0], y: g.y - desk.grav[1], z: g.z - desk.grav[2] };
-    const gn = Math.hypot(desk.grav[0], desk.grav[1], desk.grav[2]);
-    const flat = gn > 5 && Math.abs(desk.grav[2]) / gn > 0.9;        // within ~25° of lying flat
-    if (Math.abs(a.z || 0) > 3) desk.liftUntil = now + 200;          // picked up or set down
-    if (!flat || now < desk.liftUntil || !deskActive(now)) { desk.vx = desk.vy = desk.fx = desk.fy = 0; return; }
-    // The spec says a flat, face-up phone reads z = +9.8; Safari reads -9.8.
-    // Whichever this browser does, give its acceleration the same sign.
+    const lin = a && a.x != null ? [a.x, a.y, a.z || 0] : gv.map((v, i) => v - desk.grav[i]); // gravity-free acceleration
+    if (Math.hypot(...desk.grav) < 5) return;
+    // "Up" for the desk, in the phone's own axes. Whatever sign this browser
+    // uses for gravity, make it point out of the screen side.
+    let up = unit(desk.grav); if (up[2] < 0) up = up.map((v) => -v);
+    // Safari reports acceleration with the opposite sign to the spec; gravity
+    // tells us which: in spec terms a face-up phone reads +9.8.
     const sign = desk.grav[2] >= 0 ? 1 : -1;
-    desk.fx += (sign * a.x - desk.fx) * 0.6; // light smoothing against sensor noise
-    desk.fy += (sign * a.y - desk.fy) * 0.6;
+    const acc = lin.map((v) => v * sign);
+    // Desk-plane axes: the phone's right and forward directions, flattened onto the desk.
+    const flatten = (v) => unit(v.map((c, i) => c - dot3(v, up) * up[i]));
+    const ex = flatten([1, 0, 0]), ey = flatten([0, 1, 0]);
+    let ax = dot3(acc, ex), ay = dot3(acc, ey);
+    const az = dot3(acc, up);
+
+    // Picked up? Compare the tilt with how it rests (so a case or camera bump is fine).
+    if (!desk.rest) desk.rest = up;
+    const tilt = Math.acos(Math.min(1, dot3(up, desk.rest))) * 180 / Math.PI;
+    if (tilt > 12 || Math.abs(az) > 3) desk.liftUntil = now + 250;
+    if (now < desk.liftUntil || !deskActive(now)) {
+      desk.vx = desk.vy = desk.fx = desk.fy = 0; desk.pushing = 0;
+      if (tilt > 12) { desk.restAge += dt; if (desk.restAge > 0.6) { desk.rest = up; desk.restAge = 0; } } // settled at a new angle
+      return;
+    }
+    desk.restAge = 0;
+
+    ax -= desk.bx; ay -= desk.by;                    // remove learned sensor bias
+    desk.fx += (ax - desk.fx) * 0.3;                 // smoothing (~50 ms) cuts sensor noise in half
+    desk.fy += (ay - desk.fy) * 0.3;
     const mag = Math.hypot(desk.fx, desk.fy);
-    const DEAD = 0.1; // m/s²: below this the phone counts as still
-    if (mag < DEAD) desk.still += dt; else desk.still = 0;
-    if (desk.still > 0.05) { desk.vx = desk.vy = 0; desk.block = {}; return; }
-    const ax = mag < DEAD ? 0 : desk.fx, ay = mag < DEAD ? 0 : desk.fy;
-    const leak = Math.exp(-dt / 0.5);
-    const step = (axis, v, acc) => {
-      const blk = desk.block[axis];
-      if (blk && now < blk.until && Math.sign(acc) === -blk.dir) return 0;
-      const n = (v + acc * dt) * leak;
-      if (v && Math.sign(n) !== Math.sign(v)) { desk.block[axis] = { dir: Math.sign(v), until: now + 200 }; return 0; }
-      return n;
-    };
-    desk.vx = step("x", desk.vx, ax); // m/s
-    desk.vy = step("y", desk.vy, ay);
-    const gain = 14000 * cfg.sens;       // pixels per metre of travel
+    const thr = Math.min(0.5, Math.max(0.1, desk.noise * 3)); // "moving" threshold for this phone
+    const rot = e.rotationRate ? Math.hypot(e.rotationRate.alpha || 0, e.rotationRate.beta || 0, e.rotationRate.gamma || 0) : 0;
+
+    if (mag < thr) {
+      desk.still += dt; desk.pushing = 0;
+      // Not pushing: whatever speed is left drains away fast.
+      const drain = Math.exp(-dt / 0.09);
+      desk.vx *= drain; desk.vy *= drain;
+      if (desk.still > 0.06) {
+        desk.vx = desk.vy = 0; desk.block = {};
+        if (rot < 8) { // truly resting: learn noise and bias
+          desk.noise += (mag - desk.noise) * 0.03;
+          desk.bx += ax * 0.02; desk.by += ay * 0.02;
+          desk.rest = desk.rest.map((v, i) => v + (up[i] - v) * 0.02);
+        }
+      }
+    } else {
+      desk.still = 0;
+      desk.pushing += dt;
+      if (desk.pushing < 0.035) return; // ignore brief spikes (a tap, a bump)
+      const leak = Math.exp(-dt / 0.6);
+      const step = (axis, v, accel) => {
+        const blk = desk.block[axis];
+        if (blk && now < blk.until && Math.sign(accel) === -blk.dir) return 0; // leftover braking
+        const n = (v + accel * dt) * leak;
+        if (v && Math.sign(n) !== Math.sign(v)) { desk.block[axis] = { dir: Math.sign(v), until: now + 220 }; return 0; }
+        return n;
+      };
+      // Each axis moves only while it is itself being pushed; otherwise noise
+      // on the other axis would leak in sideways.
+      const drain = Math.exp(-dt / 0.09);
+      const gate = thr * 0.7;
+      desk.vx = Math.abs(desk.fx) > gate ? step("x", desk.vx, desk.fx) : desk.vx * drain;
+      desk.vy = Math.abs(desk.fy) > gate ? step("y", desk.vy, desk.fy) : desk.vy * drain;
+    }
+    if (!desk.vx && !desk.vy) return;
+    const gain = 17000 * cfg.sens; // pixels per metre of travel
     let dx = desk.vx * dt * gain;
-    let dy = -desk.vy * dt * gain;       // phone's top edge = away from you = pointer up
+    let dy = -desk.vy * dt * gain;  // forward (away from you) = pointer up
     if (cfg.invX) dx = -dx;
     if (cfg.invY) dy = -dy;
-    if (dx || dy) { mx += dx; my += dy; schedule(); noteMoved(); deskMoved(now); }
+    if (Math.abs(dx) + Math.abs(dy) < 0.05) return;
+    mx += dx; my += dy; schedule(); noteMoved(); deskMoved(now);
   }
   // Desk mode needs no touch at all: it moves whenever the phone slides.
   function deskActive(now) { return mode === "desk" && motionState === "on" && now >= freezeUntil; }
