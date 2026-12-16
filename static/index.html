@@ -63,15 +63,44 @@
   #app { position: absolute; inset: 0; display: flex; flex-direction: column; }
 
   /* ---- corner controls, sitting on the top boxes ------------------------- */
-  #dot {
-    position: absolute; z-index: 6; left: 16px; top: calc(var(--safe-t) + 18px);
-    width: 10px; height: 10px; border: 2px solid var(--ink);
-    transition: background .3s, transform .3s var(--spring);
+  /* top-left: the keyboard. It also shows the connection: solid when
+     connected, breathing while connecting, faded and struck through when not. */
+  #kbd-corner {
+    position: absolute; z-index: 6; left: 4px; top: calc(var(--safe-t) + 4px);
+    width: 48px; height: 48px; display: grid; place-items: center;
+    background: none; border: 0; color: var(--ink); transition: opacity .3s;
   }
-  #dot[data-state="on"] { background: var(--ink); }
-  #dot[data-state="wait"] { animation: breathe 1.4s ease-in-out infinite; }
-  #dot[data-state="off"] { border-style: dotted; }
-  @keyframes breathe { 50% { transform: scale(.55); } }
+  #kbd-corner svg { width: 24px; height: 24px; overflow: visible; }
+  #kbd-corner .strike { stroke-dasharray: 30; stroke-dashoffset: 30; transition: stroke-dashoffset .4s var(--ease); }
+  #kbd-corner[data-state="off"] { opacity: .45; }
+  #kbd-corner[data-state="off"] .strike { stroke-dashoffset: 0; }
+  #kbd-corner[data-state="wait"] { animation: breathe 1.4s ease-in-out infinite; }
+  #kbd-corner[aria-pressed="true"] svg { transform: translateY(-2px); }
+  @keyframes breathe { 50% { opacity: .3; } }
+
+  /* ---- "not connected" page ---------------------------------------------- */
+  #offline {
+    position: absolute; inset: 0; z-index: 7; background: var(--paper); color: var(--ink);
+    display: flex; flex-direction: column; justify-content: center;
+    padding: calc(var(--safe-t) + 70px) 30px calc(var(--safe-b) + 30px);
+    transform: translateY(100%); transition: transform .5s var(--drawer);
+    touch-action: manipulation;
+  }
+  #offline.show { transform: none; }
+  #offline > * { opacity: 0; transform: translateY(14px); transition: opacity .35s, transform .5s var(--ease); }
+  #offline.show > * { opacity: 1; transform: none; }
+  #offline.show > :nth-child(2) { transition-delay: .06s; }
+  #offline.show > :nth-child(3) { transition-delay: .12s; }
+  #offline.show > :nth-child(4) { transition-delay: .18s; }
+  #offline.show > :nth-child(5) { transition-delay: .24s; }
+  #offline .close { position: absolute; top: calc(var(--safe-t) + 4px); right: 4px; opacity: 1; transform: none; }
+  #offline h2 { font-size: 40px; font-weight: 600; letter-spacing: -.045em; line-height: 1.05; margin: 0 0 12px; }
+  #offline p { margin: 0 0 28px; color: var(--mute); font-size: 17px; max-width: 30ch; }
+  #offline ol { list-style: none; margin: 0 0 32px; padding: 0; display: grid; gap: 14px; }
+  #offline li { display: flex; gap: 14px; align-items: baseline; font-size: 16px; color: var(--mute); }
+  #offline li b { color: var(--ink); font-weight: 600; }
+  #offline li span { flex: none; width: 28px; height: 28px; background: var(--ink); color: var(--paper); display: grid; place-items: center; font-size: 14px; font-weight: 600; }
+  #offline-state { font-size: 14px; font-weight: 600; min-height: 22px; margin-top: 14px; }
   #gear {
     position: absolute; z-index: 6; right: 4px; top: calc(var(--safe-t) + 4px);
     width: 48px; height: 48px; display: grid; place-items: center;
@@ -105,7 +134,7 @@
     font-size: 15px; font-weight: 600; color: var(--ink); transition: color .25s;
   }
   .seg button[aria-pressed="true"] { color: var(--paper); }
-  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tools { display: grid; grid-template-columns: 1fr; gap: 8px; }
   .tool {
     height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px;
     background: var(--paper); border: 2px solid var(--ink);
@@ -375,7 +404,21 @@
 </div>
 
 <div id="scrim"></div>
-<span id="dot" data-state="wait" aria-hidden="true"></span>
+<button id="kbd-corner" data-state="wait" aria-label="Keyboard (connecting)" aria-pressed="false">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="1"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 13.5h.01M17 13.5h.01M9.5 14h5"/><path class="strike" d="M3 3l18 18" stroke-width="2"/></svg>
+</button>
+
+<section id="offline" aria-labelledby="offline-title" aria-hidden="true">
+  <button class="icon-btn close" id="offline-close" aria-label="Back to the mouse">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <h2 id="offline-title">Not connected.</h2>
+  <p id="offline-lede">Your phone can’t reach your laptop right now, so there’s nothing to type into yet.</p>
+  <ol id="offline-steps"></ol>
+  <button class="primary" id="offline-retry">Try again</button>
+  <button class="ghost" id="offline-repair">Connect a different laptop</button>
+  <p id="offline-state" role="status" aria-live="polite"></p>
+</section>
 <button id="gear" aria-label="Open controls" aria-expanded="false" aria-controls="drawer">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
 </button>
@@ -389,10 +432,6 @@
     <button id="mode-desk" aria-pressed="false">Desk</button>
   </div>
   <div class="tools">
-    <button class="tool" id="kbd-btn" aria-pressed="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 13.5h.01M17 13.5h.01M9.5 14h5"/></svg>
-      Keyboard
-    </button>
     <button class="tool" id="settings-btn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
       Settings
@@ -596,10 +635,15 @@
   // or a WebRTC data channel when it comes from the web.
   let link = null, authed = false, everConnected = false, retry = 0, retryTimer = 0, veilTimer = 0;
   let laptopOS = "";
-  const dot = $("#dot"), statusText = $("#status-text");
+  const kbdCorner = $("#kbd-corner"), statusText = $("#status-text");
 
   function send(obj) { if (link && authed) link.send(JSON.stringify(obj)); }
-  function setDot(state) { dot.dataset.state = state; }
+  function setDot(state) {
+    kbdCorner.dataset.state = state;
+    kbdCorner.setAttribute("aria-label", "Keyboard" + (state === "on" ? "" : state === "wait" ? " (connecting)" : " (not connected)"));
+    if (state === "on") hideOffline();
+    else paintOffline();
+  }
   function veil(show, title, sub) {
     $("#veil").classList.toggle("show", show);
     if (title) $("#veil-title").textContent = title;
@@ -1184,7 +1228,7 @@
   // ------------------------------------------------------------------ keyboard (our own)
   // Letters go to the laptop as text; ctrl/alt/cmd are one-shot modifiers that
   // combine with the next key. Double-tap shift for caps lock.
-  const kb = $("#kb"), kbdBtn = $("#kbd-btn");
+  const kb = $("#kb"), kbdBtn = kbdCorner;
   const BKSP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>';
   const HIDE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="10" rx="2"/><path d="M7 8h.01M11 8h.01M15 8h.01M8 11h8M9 18l3 3 3-3"/></svg>';
   const LAYERS = {
@@ -1199,14 +1243,14 @@
     const b = document.createElement("button");
     b.className = "key " + cls; b.dataset.k = id; b.innerHTML = label;
     if (["shift", "ctrl", "alt", "cmd"].includes(id)) b.setAttribute("aria-pressed", "false");
-    const names = { bksp: "Backspace", enter: "Return", space: "Space", hide: "Hide keyboard", left: "Left arrow", right: "Right arrow", up: "Up arrow", down: "Down arrow", shift: "Shift" };
+    const names = { del: "Delete", bksp: "Backspace", enter: "Return", space: "Space", hide: "Hide keyboard", left: "Left arrow", right: "Right arrow", up: "Up arrow", down: "Down arrow", shift: "Shift" };
     if (names[id]) b.setAttribute("aria-label", names[id]);
     return b;
   }
   function buildKeyboard() {
     const rows = [];
-    rows.push(["esc", "tab", "ctrl", "alt", "cmd", "left", "up", "down", "right"].map((k) =>
-      keyEl(k, { esc: "esc", tab: "tab", ctrl: "ctrl", alt: "alt", cmd: cmdLabel(), left: "←", up: "↑", down: "↓", right: "→" }[k])));
+    rows.push(["esc", "tab", "del", "ctrl", "alt", "cmd", "left", "up", "down", "right"].map((k) =>
+      keyEl(k, { esc: "esc", tab: "tab", del: "del", ctrl: "ctrl", alt: "alt", cmd: cmdLabel(), left: "←", up: "↑", down: "↓", right: "→" }[k])));
     for (const r of LAYERS[kbs.layer]) {
       const keys = typeof r === "string" ? [...r] : r;
       rows.push(keys.map((k) => {
@@ -1263,6 +1307,7 @@
       case "hide": setKeyboard(false); return;
       case "space": sendKey(null, " "); return;
       case "bksp": sendKey("backspace"); return;
+      case "del": sendKey("delete"); return;
       default: sendKey(k); // enter, esc, tab, arrows
     }
   }
@@ -1274,7 +1319,7 @@
     b.classList.add("down");
     const k = b.dataset.k;
     if (k.startsWith("c:")) { const bub = document.createElement("span"); bub.className = "bubble"; bub.textContent = k.slice(2); b.appendChild(bub); }
-    if (k === "bksp" || ["left", "right", "up", "down"].includes(k)) { // hold to repeat
+    if (["bksp", "del", "left", "right", "up", "down"].includes(k)) { // hold to repeat
       press(k);
       repeatT = setTimeout(() => { repeatI = setInterval(() => press(k), 60); }, 380);
       b.dataset.repeat = "1";
@@ -1296,7 +1341,41 @@
     if (open) buildKeyboard();
     setTimeout(() => (padRect = pad.getBoundingClientRect()), 520);
   }
-  kbdBtn.addEventListener("click", () => { setDrawer(false); setKeyboard(!document.body.classList.contains("kb-open")); });
+  kbdBtn.addEventListener("click", () => {
+    setDrawer(false);
+    if (!authed) { setKeyboard(false); showOffline(); return; } // not connected: explain instead
+    setKeyboard(!document.body.classList.contains("kb-open"));
+  });
+
+  // ------------------------------------------------------------------ "not connected" page
+  const offline = $("#offline"), offState = $("#offline-state");
+  function paintOffline() {
+    const steps = CLOUD
+      ? ["Make sure <b>bouse</b> is running on your laptop (look for it in the tray).",
+         "Check that your laptop is <b>online</b>.",
+         "Still stuck? Open bouse on the laptop and <b>scan its QR code</b> again."]
+      : ["Make sure <b>bouse</b> is running on your laptop.",
+         "Put your phone on the <b>same Wi-Fi</b> as the laptop.",
+         "Campus Wi-Fi blocking it? Use your phone’s <b>hotspot</b> instead."];
+    $("#offline-steps").innerHTML = steps.map((t, i) => `<li><span>${i + 1}</span><div>${t}</div></li>`).join("");
+    offState.textContent = kbdCorner.dataset.state === "wait" ? "Trying to connect…" : "";
+  }
+  function showOffline() {
+    paintOffline();
+    offline.classList.add("show"); offline.setAttribute("aria-hidden", "false");
+  }
+  function hideOffline() {
+    if (!offline.classList.contains("show")) return;
+    offline.classList.remove("show"); offline.setAttribute("aria-hidden", "true");
+  }
+  $("#offline-close").addEventListener("click", hideOffline);
+  $("#offline-retry").addEventListener("click", () => {
+    retry = 0; offState.textContent = "Trying to connect…";
+    if (!link) connect();
+  });
+  $("#offline-repair").addEventListener("click", () => {
+    hideOffline(); store.del("code"); store.del("key"); closeLink(); showPairing("");
+  });
 
   document.addEventListener("gesturestart", (e) => e.preventDefault());
   document.addEventListener("dblclick", (e) => e.preventDefault());
