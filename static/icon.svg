@@ -1,16 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
   <rect width="180" height="180" fill="#fff"/>
-  <!-- cable -->
-  <path d="M96 40 C 96 26, 108 24, 110 13 S 104 0, 116 -6" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
-  <!-- the B, drawn like a mouse seen from above -->
-  <path fill="#000" fill-rule="evenodd" d="
-    M 72 38 H 104 C 124 38 135 50 135 66 C 135 77 129 85 120 89
-    C 133 93 141 103 141 116 C 141 133 128 146 106 146 H 72
-    C 58 146 50 138 50 124 V 60 C 50 46 58 38 72 38 Z
-    M 84 55 H 108 A 13 13 0 0 1 108 81 H 84 A 13 13 0 0 1 84 55 Z
-    M 78 100 H 106 C 115 100 120 105 120 112 C 120 120 115 125 106 125 H 78 Z"/>
-  <!-- the top counter is the wheel well: seam, then a ridged wheel -->
-  <path d="M96 38.5 V 55" stroke="#fff" stroke-width="2.6"/>
-  <rect x="88.5" y="58" width="15" height="20" rx="7.5" fill="#000"/>
-  <path d="M91.5 63h9M91.5 66.5h9M91.5 70h9M91.5 73.5h9" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+  <g transform="translate(90 91) scale(.86) translate(-90 -82)">
+
+  <!-- the ears: a letter B turned on its side, floating above the head -->
+  <g transform="translate(90 26) rotate(-90) scale(.62) translate(-95.5 -92)">
+    <path fill="#000" fill-rule="evenodd" d="
+      M 72 38 H 104 C 124 38 135 50 135 66 C 135 77 129 85 120 89
+      C 133 93 141 103 141 116 C 141 133 128 146 106 146 H 72
+      C 58 146 50 138 50 124 V 60 C 50 46 58 38 72 38 Z
+      M 76 59 H 100 C 108 59 112 63 112 70 C 112 77 108 81 100 81 H 76 Z
+      M 76 102 H 104 C 113 102 117 106 117 113 C 117 120 113 125 104 125 H 76 Z"/>
+  </g>
+
+  <!-- tail -->
+  <path d="M112 150 C 140 156 156 140 150 120 C 145 104 128 108 132 122" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- body, standing up -->
+  <path fill="#000" d="M90 92 C 72 92 62 108 62 128 C 62 148 72 160 90 160 C 108 160 118 148 118 128 C 118 108 108 92 90 92 Z"/>
+  <!-- belly -->
+  <ellipse cx="90" cy="134" rx="15" ry="19" fill="#fff"/>
+  <!-- little arms held up in front -->
+  <path d="M74 118 C 78 126 83 128 86 124 M106 118 C 102 126 97 128 94 124" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/>
+  <!-- feet -->
+  <ellipse cx="77" cy="161" rx="11" ry="5" fill="#000"/>
+  <ellipse cx="103" cy="161" rx="11" ry="5" fill="#000"/>
+
+  <!-- head -->
+  <path fill="#000" d="M90 58 C 74 58 64 68 64 80 C 64 92 76 101 90 104 C 104 101 116 92 116 80 C 116 68 106 58 90 58 Z"/>
+  <!-- eyes and nose -->
+  <circle cx="80" cy="79" r="3.6" fill="#fff"/>
+  <circle cx="100" cy="79" r="3.6" fill="#fff"/>
+  <ellipse cx="90" cy="93" rx="4" ry="3" fill="#fff"/>
+  <!-- whiskers -->
+  <path d="M66 89 L 46 85 M66 94 L 47 96 M114 89 L 134 85 M114 94 L 133 96" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+  </g>
 </svg>

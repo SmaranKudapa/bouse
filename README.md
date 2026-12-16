@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="static/icon-512.png" width="120" alt="bouse logo: a mouse standing on its hind legs, with a letter B for ears">
+</p>
+
+<p align="center">
   <img src="docs/hero.png" alt="bouse: a phone lying on a desk next to a laptop, moving its pointer">
 </p>
 
