@@ -1763,7 +1763,9 @@
         } else if (lt.g.two === "pan") {
           view.x += dx; view.y += dy; applyZoom();
         } else if (lt.g.two === "scroll") {
-          const k = cfg.scroll / 38, dir = cfg.scrollDir === "reverse" ? 1 : -1;
+          // In live view you're touching a picture of the screen, so the page
+          // moves with your fingers (the opposite of the mouse's setting).
+          const k = cfg.scroll / 38, dir = cfg.scrollDir === "reverse" ? -1 : 1;
           sy += dy * k * dir; sx += -dx * k * dir; schedule();
         }
       }

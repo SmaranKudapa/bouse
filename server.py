@@ -106,6 +106,62 @@ def load_code(new: bool, fixed: str | None) -> str:
 # --------------------------------------------------------------------------- #
 # Input control
 # --------------------------------------------------------------------------- #
+class _WinPointer:
+    """Moves the Windows pointer with SendInput, i.e. as real mouse input.
+
+    Setting the cursor position directly (what pynput does) teleports it
+    without any mouse-move event, so things that react to the mouse, like an
+    auto-hidden taskbar sliding up when you touch the bottom edge, never
+    notice. Absolute SendInput moves look exactly like a physical mouse and
+    skip Windows' pointer acceleration, so bouse's own feel is kept."""
+
+    MOVE, VIRTUALDESK, ABSOLUTE = 0x0001, 0x4000, 0x8000
+
+    def __init__(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        class MOUSEINPUT(ctypes.Structure):
+            _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                        ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                        ("dwExtraInfo", ctypes.c_size_t)]
+
+        class KEYBDINPUT(ctypes.Structure):  # only here so the union has the right size
+            _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                        ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+        class _U(ctypes.Union):
+            _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT)]
+
+        class INPUT(ctypes.Structure):
+            _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+        self.ctypes, self.wintypes, self.INPUT = ctypes, wintypes, INPUT
+        self.user32 = ctypes.windll.user32
+
+    def desktop(self) -> tuple[int, int, int, int]:
+        m = self.user32.GetSystemMetrics  # the whole desktop, across all monitors
+        return m(76), m(77), max(1, m(78)), max(1, m(79))
+
+    def position(self) -> tuple[int, int]:
+        pt = self.wintypes.POINT()
+        self.user32.GetCursorPos(self.ctypes.byref(pt))
+        return pt.x, pt.y
+
+    def move_to(self, x: int, y: int) -> None:
+        vx, vy, vw, vh = self.desktop()
+        x = min(max(x, vx), vx + vw - 1)
+        y = min(max(y, vy), vy + vh - 1)
+        inp = self.INPUT(type=0)  # INPUT_MOUSE
+        inp.u.mi.dx = round((x - vx) * 65535 / max(1, vw - 1))
+        inp.u.mi.dy = round((y - vy) * 65535 / max(1, vh - 1))
+        inp.u.mi.dwFlags = self.MOVE | self.ABSOLUTE | self.VIRTUALDESK
+        self.user32.SendInput(1, self.ctypes.byref(inp), self.ctypes.sizeof(inp))
+
+    def move_by(self, dx: int, dy: int) -> None:
+        x, y = self.position()
+        self.move_to(x + dx, y + dy)
+
 class Controller:
     """Moves the real cursor. In dry-run mode it only logs what it would do."""
 
@@ -143,6 +199,12 @@ class Controller:
             sys.exit(f"Couldn't load pynput to control the mouse: {e}")
         self.mouse = Mouse()
         self.keyboard = Keyboard()
+        self.win = None
+        if sys.platform == "win32":
+            try:
+                self.win = _WinPointer()
+            except Exception:
+                log.exception("Falling back to plain pointer moves")
         self.buttons = {"left": Button.left, "right": Button.right, "middle": Button.middle}
         self.keymap = {name: getattr(Key, name) for name in self.KEYS}
         self.Key = Key
@@ -159,7 +221,7 @@ class Controller:
         if self.dry:
             log.debug("move %+d %+d", ix, iy)
         else:
-            self.mouse.move(ix, iy)
+            self._move_by(ix, iy)
 
     def screen_size(self) -> tuple[int, int] | None:
         """Size of the main display, in the same units the cursor uses."""
@@ -187,7 +249,7 @@ class Controller:
             return
         size = self.screen_size()
         if size:
-            self.mouse.position = (round(fx * (size[0] - 1)), round(fy * (size[1] - 1)))
+            self._move_to(round(fx * (size[0] - 1)), round(fy * (size[1] - 1)))
 
     def cursor_fraction(self) -> tuple[float, float] | None:
         """Where the pointer is, as fractions of the main screen (for drawing it in live view)."""
@@ -209,7 +271,23 @@ class Controller:
             return
         size = self.screen_size()
         if size:
-            self.mouse.position = (size[0] // 2, size[1] // 2)
+            self._move_to(size[0] // 2, size[1] // 2)
+
+    def _move_by(self, dx: int, dy: int) -> None:
+        if self.win:
+            try:
+                return self.win.move_by(dx, dy)
+            except Exception:
+                self.win = None  # don't keep failing; use pynput from now on
+        self.mouse.move(dx, dy)
+
+    def _move_to(self, x: int, y: int) -> None:
+        if self.win:
+            try:
+                return self.win.move_to(x, y)
+            except Exception:
+                self.win = None
+        self.mouse.position = (x, y)
 
     def click(self, button: str, count: int = 1) -> None:
         if self.dry:

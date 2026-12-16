@@ -32,6 +32,10 @@ jobs:
           printf 'VERSION = "%s"\nCOMMIT = "%s"\n' "$V" "${GITHUB_SHA::7}" > version.py
           python tools/version_info.py "$V" > version_info.txt
           cat version.py
+      - name: Try the Windows pointer mover
+        continue-on-error: true
+        run: |
+          python -c "import server; w = server._WinPointer(); print('desktop', w.desktop()); w.move_to(200, 150); print('after move_to(200,150):', w.position()); w.move_by(40, 30); print('after move_by(40,30):', w.position())"
       - name: Build
         run: >
           pyinstaller --noconfirm --onefile --windowed --name bouse
