@@ -29,27 +29,46 @@ The terminal prints an address, a 4-digit pairing code and a QR code:
 
 Scan the QR code with your iPhone camera and it pairs automatically. You can also type the address into Safari and enter the code. The phone and laptop have to be on the **same Wi-Fi network**.
 
-**Tip:** In Safari, tap Share → **Add to Home Screen**. bouse then opens full-screen like an app.
+**Tip:** In Safari, tap Share → **Add to Home Screen**. bouse then opens full-screen like an app, with its own icon.
 
 ### First run
 
 - **Windows:** A firewall prompt appears the first time. Allow Python on **private networks**, or the phone can't reach it.
 - **macOS:** Go to System Settings → Privacy & Security → **Accessibility** and turn on your terminal app (Terminal, iTerm, VS Code…). Without it, macOS won't let it move the cursor.
 
-## Gestures
+## Using it
+
+The screen is a mouse seen from above. The **left and right buttons** are at the top, the **scroll wheel** sits between them, and the big area below is the **palm**.
 
 | Do this | Get this |
 |---|---|
-| Slide one finger | Move the pointer (faster flicks go further) |
-| Tap | Left click (tap twice for double-click) |
-| Tap, then touch again and slide | Click-and-drag |
-| Two-finger slide | Scroll |
-| Two-finger tap | Right click |
-| Three-finger tap | Middle click |
-| Hold **Left** + slide on the pad with another finger | Drag (like a laptop's physical button) |
+| Press the left / right button | Left / right click (hold one to drag) |
+| Drag the wheel up or down | Scroll, like rolling a real wheel |
+| Tap the wheel | Middle click |
+| Two-finger slide on the palm | Scroll |
+| Pinch or spread on the palm | Zoom out / in (Ctrl + scroll on Windows, ⌘− / ⌘+ on a Mac) |
 | Keyboard button | Type on the laptop, with esc, tab, arrows, ⌫ and ⏎ keys |
 
-Speed, acceleration, scroll speed, natural scrolling and tap-to-click are in the settings (the sliders icon). The phone remembers them.
+There are two ways to point, switched at the top of the screen:
+
+- **Touch:** slide a finger on the palm like a trackpad. Tap to click, tap with two fingers to right-click, and tap then touch again and slide to drag.
+- **Air:** point the phone at your screen and the gyroscope moves the cursor. Hold the phone flat like a remote or upright like a laser pointer; both work. By default it only aims while your thumb is on the palm, so you can lift it to reposition your hand. If a direction feels backwards, turn on "Flip left and right" or "Flip up and down" in settings.
+
+Speeds, acceleration, natural scrolling and the rest are in the settings (the sliders icon). The phone remembers them.
+
+### Setting up air mouse (once)
+
+Safari only lets websites read the gyroscope over HTTPS. Safari also refuses secure WebSockets to self-signed certificates, so bouse makes its own small certificate authority, and your phone trusts it once:
+
+1. Open bouse on your phone and tap **Air**. A setup sheet appears.
+2. Tap **Download certificate**, then **Allow**.
+3. Open Settings, tap **Profile Downloaded**, then **Install**.
+4. Go to Settings → General → About → **Certificate Trust Settings** and turn on **bouse local CA**.
+5. Back in bouse, tap **I've installed it**. It switches to the secure address (`https://…:8766`), and Safari asks for motion access. Tap **Allow**.
+
+After that, the normal address switches to the secure one automatically. **Add bouse to your Home Screen from the secure address** so the icon opens straight into it.
+
+The certificate authority can only vouch for private network addresses (192.168.x.x, 10.x.x.x and so on) and `.local` names. Even if someone copied it off your laptop, it couldn't be used to fake real websites on your phone. Its files are in `.bouse-certs/`. Delete that folder to start over, and remove the old profile from your phone in Settings → General → VPN & Device Management.
 
 ## Finding your laptop's local IP
 
@@ -64,7 +83,8 @@ Local IPs usually start with `192.168.`, `10.` or `172.16–31.`. They can chang
 ## Options
 
 ```
-python server.py --port 9000    # use a different port
+python server.py --port 9000    # use a different port (HTTPS uses the next one, 9001)
+python server.py --no-https     # skip HTTPS (no air mouse)
 python server.py --new-code     # make a new pairing code (paired phones will need the new one)
 python server.py --code 1234    # pick your own code
 python server.py --dry-run -v   # log input instead of moving the mouse

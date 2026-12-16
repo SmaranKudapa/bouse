@@ -9,15 +9,17 @@
 <meta name="apple-mobile-web-app-title" content="bouse">
 <meta name="theme-color" content="#0e0f10">
 <title>bouse</title>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
   :root {
-    /* Named after a physical trackpad: the desk it sits on, the felt you
-       touch, the rim around it, chalk-coloured text and a status LED. */
+    /* Named after a real mouse on a desk: the desk, the shell's dark
+       plastic, its seams (rim), chalk-coloured text and a status LED. */
     --desk: #0e0f10;
     --felt: #17181a;
-    --felt-hi: #1d1f22;
-    --rim: #2b2d31;
-    --press: #26282c;
+    --shell: #1c1d20;
+    --rim: #2c2e33;
+    --press: #121315;
     --chalk: #ecebe7;
     --dust: #9c9a95;      /* 7.1:1 on --desk */
     --led: #f2a93b;       /* amber status light, also the accent */
@@ -39,19 +41,20 @@
   }
   body { position: fixed; inset: 0; }
   button { font: inherit; color: inherit; cursor: pointer; }
+  a { color: inherit; }
   :focus-visible { outline: 2px solid var(--led); outline-offset: 2px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   #app {
     position: absolute; left: 0; right: 0; top: 0; height: 100%;
     display: flex; flex-direction: column;
-    padding: calc(var(--safe-t) + 6px) 12px calc(var(--safe-b) + 10px);
-    gap: 10px;
+    padding: calc(var(--safe-t) + 6px) 14px calc(var(--safe-b) + 14px);
+    gap: 12px;
   }
 
   /* ---- top bar ---------------------------------------------------------- */
-  header { display: flex; align-items: center; gap: 4px; min-height: 44px; }
-  #status { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding-left: 4px; }
+  header { display: flex; align-items: center; gap: 2px; min-height: 44px; }
+  #status { flex: 1; display: flex; align-items: center; gap: 9px; min-width: 0; padding-left: 4px; }
   #status-text { font-size: 15px; color: var(--dust); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #status-text b { color: var(--chalk); font-weight: 600; }
   .pip { width: 8px; height: 8px; border-radius: 50%; background: var(--dust); flex: none; transition: background .15s, box-shadow .15s; }
@@ -59,47 +62,98 @@
   [data-state="wait"] .pip { animation: blink 1.2s ease-in-out infinite; }
   [data-state="off"] .pip { background: var(--fault); }
   @keyframes blink { 50% { opacity: .25; } }
+
+  .seg { display: flex; padding: 3px; gap: 2px; background: var(--felt); border: 1px solid var(--rim); border-radius: 11px; margin-right: 4px; flex: none; }
+  .seg button {
+    height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none;
+    font-size: 14px; font-weight: 550; color: var(--dust); transition: background .12s, color .12s;
+  }
+  .seg button[aria-pressed="true"] { background: var(--rim); color: var(--chalk); }
+
   .icon-btn {
-    width: 44px; height: 44px; display: grid; place-items: center;
+    width: 44px; height: 44px; display: grid; place-items: center; flex: none;
     background: none; border: 0; border-radius: var(--r-control); color: var(--dust);
     transition: background .12s, color .12s;
   }
-  .icon-btn:active, .icon-btn[aria-pressed="true"] { background: var(--felt-hi); color: var(--chalk); }
+  .icon-btn:active, .icon-btn[aria-pressed="true"] { background: var(--felt); color: var(--chalk); }
   .icon-btn svg { width: 22px; height: 22px; }
 
-  /* ---- the pad ---------------------------------------------------------- */
+  /* ---- the mouse -------------------------------------------------------- */
+  /* Seen from above: two buttons at the front with the wheel between them,
+     a curved seam, then the palm rest. The whole thing is one shell. */
+  #mouse {
+    position: relative; flex: 1; min-height: 260px;
+    display: grid; grid-template-rows: minmax(140px, 37%) 1fr;
+    background: var(--shell);
+    border: 1px solid var(--rim);
+    border-radius: 48% 48% 40% 40% / 21% 21% 15% 15%;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 18px 40px -24px rgba(0,0,0,.9);
+    overflow: hidden;
+    transition: border-color .2s var(--ease), box-shadow .2s var(--ease);
+  }
+  body.aiming #mouse { border-color: rgba(242,169,59,.55); box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 0 0 3px rgba(242,169,59,.12); }
+
+  #buttons {
+    position: relative; display: grid; grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--rim);
+    border-radius: 0 0 50% 50% / 0 0 30px 30px;  /* the curved seam */
+    overflow: hidden;
+    background: linear-gradient(to bottom, rgba(255,255,255,.025), transparent 60%);
+    z-index: 1;
+  }
+  .mb { border: 0; background: none; touch-action: none; transition: background .06s, box-shadow .06s; }
+  .mb[data-btn="left"] { border-right: 1px solid var(--rim); }
+  .mb.down { background: var(--press); box-shadow: inset 0 3px 10px rgba(0,0,0,.45); }
+
+  #wheel-slot {
+    position: absolute; left: 50%; top: 16%; transform: translateX(-50%);
+    width: 40px; height: 96px; padding: 6px; border-radius: 20px;
+    background: var(--desk); box-shadow: inset 0 2px 6px rgba(0,0,0,.6), 0 0 0 1px var(--rim);
+  }
+  #wheel {
+    position: relative; display: block; width: 100%; height: 100%; border-radius: 14px; border: 0; padding: 0;
+    background: repeating-linear-gradient(to bottom, #34363b 0 3px, #202125 3px 9px);
+    touch-action: none; overflow: hidden;
+  }
+  #wheel::after { /* cylinder shading */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(0,0,0,.7), transparent 32%, transparent 68%, rgba(0,0,0,.7));
+  }
+  #wheel.on { background-image: repeating-linear-gradient(to bottom, #4a4c52 0 3px, #26272b 3px 9px); }
+
   #pad {
-    position: relative; flex: 1; min-height: 120px; overflow: hidden;
-    border-radius: 16px; border: 1px solid var(--rim);
-    background:
-      radial-gradient(circle at 1px 1px, rgba(236,235,231,.055) 1px, transparent 1.4px) 0 0 / 18px 18px,
-      var(--felt);
-    touch-action: none;
+    position: relative; overflow: hidden; touch-action: none;
+    background: radial-gradient(circle at 1px 1px, rgba(236,235,231,.05) 1px, transparent 1.4px) 0 0 / 18px 18px;
   }
   #hint {
-    position: absolute; left: 0; right: 0; bottom: 18px; margin: 0; padding: 0 20px;
+    position: absolute; left: 0; right: 0; bottom: 9%; margin: 0; padding: 0 28px;
     text-align: center; font-size: 14px; color: var(--dust); line-height: 1.6;
     transition: opacity .25s var(--ease); pointer-events: none;
   }
   #hint.gone { opacity: 0; }
+  #reticle {
+    position: absolute; left: 50%; top: 42%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+    color: var(--rim); display: none; pointer-events: none; transition: color .15s;
+  }
+  body.air #reticle { display: block; }
+  body.aiming #reticle { color: var(--led); }
   .finger {
     position: absolute; left: 0; top: 0; width: 64px; height: 64px; margin: -32px 0 0 -32px;
     border-radius: 50%; background: rgba(236,235,231,.07); border: 1px solid rgba(236,235,231,.12);
-    pointer-events: none; transition: opacity .18s var(--ease), transform .18s var(--ease);
+    pointer-events: none; transition: opacity .18s var(--ease);
   }
   .finger.dragging { background: rgba(242,169,59,.16); border-color: rgba(242,169,59,.5); }
-  #pad-veil {
-    position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; text-align: center;
-    background: rgba(14,15,16,.78); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease);
-    padding: 24px;
+  #veil {
+    position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; gap: 4px; text-align: center;
+    background: rgba(14,15,16,.82); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease);
+    padding: 32px;
   }
-  #pad-veil.show { opacity: 1; }
-  #pad-veil strong { font-size: 17px; font-weight: 600; }
-  #pad-veil span { font-size: 14px; color: var(--dust); }
+  #veil.show { opacity: 1; }
+  #veil strong { font-size: 17px; font-weight: 600; }
+  #veil span { font-size: 14px; color: var(--dust); }
 
   /* ---- keys strip (shown while the keyboard is open) -------------------- */
-  #keys { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-  #keys::-webkit-scrollbar { display: none; }
+  #keys { display: none; gap: 6px; }
   body.typing #keys { display: flex; }
   #keys button {
     flex: 1 1 0; min-width: 0; height: 40px; padding: 0;
@@ -107,19 +161,8 @@
     font-size: 14px; font-weight: 500; color: var(--chalk);
   }
   #keys button:active { background: var(--press); }
-
-  /* ---- click buttons: split like a laptop trackpad's ---------------------- */
-  #clicks {
-    display: grid; grid-template-columns: 1fr 1px 1fr; height: 76px; flex: none;
-    border: 1px solid var(--rim); border-radius: 16px; overflow: hidden; background: var(--felt);
-  }
-  body.typing #clicks { height: 52px; }
-  #clicks i { background: var(--rim); }
-  #clicks button {
-    border: 0; background: none; font-size: 13px; letter-spacing: .02em; color: var(--dust);
-    touch-action: none; transition: background .08s;
-  }
-  #clicks button.down { background: var(--press); color: var(--chalk); }
+  body.typing #mouse { min-height: 180px; grid-template-rows: minmax(96px, 40%) 1fr; }
+  body.typing #wheel-slot { height: 64px; top: 12%; }
 
   /* ---- pairing screen --------------------------------------------------- */
   #pair {
@@ -142,30 +185,30 @@
   #code:focus { outline: none; border-color: var(--led); }
   #pair-err { min-height: 48px; margin: 10px 0 0 !important; color: var(--fault) !important; font-size: 14px; }
   .primary {
-    height: 54px; border: 0; border-radius: var(--r-control); width: 100%;
-    background: var(--led); color: var(--led-ink); font-weight: 650; font-size: 17px;
+    display: grid; place-items: center; height: 54px; border: 0; border-radius: var(--r-control); width: 100%;
+    background: var(--led); color: var(--led-ink); font-weight: 650; font-size: 17px; text-decoration: none;
   }
   .primary:active { filter: brightness(.92); }
-  .primary:disabled { opacity: .55; cursor: default; }
 
-  /* ---- settings sheet --------------------------------------------------- */
+  /* ---- sheets ----------------------------------------------------------- */
   dialog {
-    margin: auto 0 0; width: 100%; max-width: 100%; border: 0; padding: 0;
+    margin: auto 0 0; width: 100%; max-width: 100%; max-height: 88%; border: 0; padding: 0;
     background: var(--felt); color: var(--chalk);
     border-radius: var(--r-sheet) var(--r-sheet) 0 0; border-top: 1px solid var(--rim);
-    touch-action: manipulation;
+    touch-action: pan-y; overscroll-behavior: contain;
   }
   dialog[open] { animation: rise .32s var(--ease); }
   dialog::backdrop { background: rgba(0,0,0,.55); }
   @keyframes rise { from { transform: translateY(100%); } }
   .sheet { padding: 8px 22px calc(var(--safe-b) + 22px); }
-  .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
   .sheet-head h2 { font-size: 18px; margin: 0; font-weight: 650; }
-  .row { padding: 14px 0; border-bottom: 1px solid var(--rim); }
+  .sheet h3 { font-size: 13px; font-weight: 600; color: var(--dust); margin: 18px 0 0; letter-spacing: .02em; }
+  .row { padding: 13px 0; border-bottom: 1px solid var(--rim); }
   .row:last-of-type { border-bottom: 0; }
   .row label { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 16px; }
   .row output { color: var(--dust); font-variant-numeric: tabular-nums; font-size: 15px; }
-  input[type=range] { width: 100%; margin: 12px 0 2px; accent-color: var(--led); height: 28px; }
+  input[type=range] { width: 100%; margin: 10px 0 2px; accent-color: var(--led); height: 28px; }
   input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--led); flex: none; }
   .row small { display: block; color: var(--dust); font-size: 13px; margin-top: 2px; }
   .ghost {
@@ -173,6 +216,11 @@
     background: none; border: 1px solid var(--rim); color: var(--chalk); font-size: 15px;
   }
   .ghost:active { background: var(--press); }
+  .steps { margin: 14px 0 20px; padding-left: 22px; color: var(--chalk); -webkit-user-select: text; user-select: text; }
+  .steps li { margin-bottom: 10px; padding-left: 4px; }
+  .steps li::marker { color: var(--led); font-weight: 650; }
+  .lede { margin: 6px 0 0; color: var(--dust); font-size: 15px; }
+  #setup-err { min-height: 22px; margin: 10px 0 0; color: var(--fault); font-size: 14px; }
 
   #kbd {
     position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0;
@@ -183,13 +231,6 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
-  @media (orientation: landscape) and (max-height: 500px) {
-    #app { flex-direction: row; flex-wrap: wrap; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
-    header { width: 100%; min-height: 36px; }
-    #pad { height: calc(100% - 46px); flex: 1; }
-    #clicks { height: calc(100% - 46px); width: 92px; grid-template-columns: 1fr; grid-template-rows: 1fr 1px 1fr; }
-    #keys { width: 100%; }
-  }
 </style>
 </head>
 <body class="pairing">
@@ -199,6 +240,10 @@
       <span class="pip" aria-hidden="true"></span>
       <span id="status-text">Connecting…</span>
     </div>
+    <div class="seg" role="group" aria-label="Pointer mode">
+      <button id="mode-touch" aria-pressed="true">Touch</button>
+      <button id="mode-air" aria-pressed="false">Air</button>
+    </div>
     <button class="icon-btn" id="kbd-btn" aria-label="Keyboard" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 13.5h.01M17 13.5h.01M9.5 14h5"/></svg>
     </button>
@@ -206,11 +251,6 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
     </button>
   </header>
-
-  <div id="pad" aria-label="Trackpad">
-    <p id="hint">One finger moves · tap to click<br>Two fingers scroll · two-finger tap right-clicks</p>
-    <div id="pad-veil" aria-live="polite"><strong id="veil-title">Reconnecting…</strong><span id="veil-sub"></span></div>
-  </div>
 
   <div id="keys" aria-label="Special keys">
     <button data-key="esc">esc</button>
@@ -223,8 +263,17 @@
     <button data-key="enter" aria-label="Enter">⏎</button>
   </div>
 
-  <div id="clicks">
-    <button data-btn="left">Left</button><i aria-hidden="true"></i><button data-btn="right">Right</button>
+  <div id="mouse">
+    <div id="buttons">
+      <button class="mb" data-btn="left" aria-label="Left click"></button>
+      <button class="mb" data-btn="right" aria-label="Right click"></button>
+      <div id="wheel-slot"><button id="wheel" aria-label="Scroll wheel: drag to scroll, tap to middle-click"></button></div>
+    </div>
+    <div id="pad" aria-label="Palm rest">
+      <svg id="reticle" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="28" cy="28" r="17"/><path d="M28 3v12M28 41v12M3 28h12M41 28h12" stroke-linecap="round"/><circle cx="28" cy="28" r="2" fill="currentColor" stroke="none"/></svg>
+      <p id="hint"></p>
+    </div>
+    <div id="veil" aria-live="polite"><strong id="veil-title">Reconnecting…</strong><span id="veil-sub"></span></div>
   </div>
   <textarea id="kbd" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Type on your computer"></textarea>
 </div>
@@ -235,7 +284,7 @@
   <label for="code">Pairing code</label>
   <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" required>
   <p id="pair-err" role="alert"></p>
-  <button class="primary" id="pair-btn" type="submit">Connect</button>
+  <button class="primary" type="submit">Connect</button>
 </form>
 
 <dialog id="settings" aria-labelledby="settings-title">
@@ -246,6 +295,22 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
+    <h3>Air mouse</h3>
+    <div class="row">
+      <label for="s-airSpeed">Pointing speed <output id="o-airSpeed"></output></label>
+      <input type="range" id="s-airSpeed" min="6" max="80" step="1">
+    </div>
+    <div class="row">
+      <label for="s-clutch">Only aim while holding the palm <input type="checkbox" id="s-clutch"></label>
+      <small>Lift your thumb to reposition your hand without moving the pointer.</small>
+    </div>
+    <div class="row">
+      <label for="s-invX">Flip left and right <input type="checkbox" id="s-invX"></label>
+    </div>
+    <div class="row">
+      <label for="s-invY">Flip up and down <input type="checkbox" id="s-invY"></label>
+    </div>
+    <h3>Touch</h3>
     <div class="row">
       <label for="s-speed">Pointer speed <output id="o-speed"></output></label>
       <input type="range" id="s-speed" min="0.5" max="5" step="0.1">
@@ -253,21 +318,48 @@
     <div class="row">
       <label for="s-accel">Acceleration <output id="o-accel"></output></label>
       <input type="range" id="s-accel" min="0" max="3" step="0.1">
-      <small>How much faster the pointer goes on quick flicks.</small>
+      <small>How much faster the pointer goes on quick movements.</small>
     </div>
+    <div class="row">
+      <label for="s-tap">Tap to click <input type="checkbox" id="s-tap"></label>
+    </div>
+    <h3>Scrolling and zoom</h3>
     <div class="row">
       <label for="s-scroll">Scroll speed <output id="o-scroll"></output></label>
       <input type="range" id="s-scroll" min="0.2" max="4" step="0.1">
     </div>
     <div class="row">
-      <label for="s-natural">Natural scrolling <input type="checkbox" id="s-natural"></label>
-      <small>Content follows your fingers, like on a phone.</small>
+      <label for="s-zoom">Pinch zoom speed <output id="o-zoom"></output></label>
+      <input type="range" id="s-zoom" min="0.3" max="3" step="0.1">
+      <small>Pinch the palm to zoom. On Windows that’s Ctrl + scroll; on a Mac, ⌘+ and ⌘−.</small>
     </div>
     <div class="row">
-      <label for="s-tap">Tap to click <input type="checkbox" id="s-tap"></label>
+      <label for="s-natural">Natural two-finger scrolling <input type="checkbox" id="s-natural"></label>
+      <small>Content follows your fingers, like on a phone. The wheel always scrolls like a mouse wheel.</small>
     </div>
     <button type="button" class="ghost" id="forget">Forget this laptop</button>
   </form>
+</dialog>
+
+<dialog id="setup" aria-labelledby="setup-title">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="setup-title">Set up air mouse</h2>
+      <button class="icon-btn" id="setup-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <p class="lede">Safari only shares the gyroscope over a secure connection. Install bouse’s certificate once and it’ll connect securely from now on.</p>
+    <ol class="steps">
+      <li>Tap <b>Download certificate</b>, then <b>Allow</b>.</li>
+      <li>Open Settings, tap <b>Profile Downloaded</b>, then <b>Install</b>.</li>
+      <li>Go to Settings › General › About › <b>Certificate Trust Settings</b> and turn on <b>bouse local CA</b>.</li>
+      <li>Come back here and tap <b>I’ve installed it</b>.</li>
+    </ol>
+    <a class="primary" id="ca-link" href="/bouse-ca.cer">Download certificate</a>
+    <button type="button" class="ghost" id="setup-done">I’ve installed it</button>
+    <p id="setup-err" role="alert"></p>
+  </div>
 </dialog>
 
 <script>
@@ -279,35 +371,42 @@
     set(k, v) { try { localStorage.setItem("bouse." + k, JSON.stringify(v)); } catch {} },
     del(k) { try { localStorage.removeItem("bouse." + k); } catch {} },
   };
+  const HTTPS_PORT = parseInt("__HTTPS_PORT__", 10) || 0;
+  const SECURE = location.protocol === "https:" && window.isSecureContext;
+
+  // Values handed over in the URL (QR code, or the jump from HTTP to HTTPS).
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (/^\d{4}$/.test(params.get("code") || "")) store.set("code", params.get("code"));
+  if (params.get("cfg")) { try { store.set("cfg", JSON.parse(params.get("cfg"))); } catch {} }
+  if (params.get("mode")) store.set("mode", params.get("mode") === "air" ? "air" : "touch");
+  if (location.hash) history.replaceState(null, "", location.pathname);
 
   // ------------------------------------------------------------------ settings
-  const DEFAULTS = { speed: 1.8, accel: 1.2, scroll: 1, natural: true, tap: true };
+  const DEFAULTS = { speed: 1.8, accel: 1.2, scroll: 1, zoom: 1, natural: true, tap: true, airSpeed: 28, clutch: true, invX: false, invY: false };
   const cfg = Object.assign({}, DEFAULTS, store.get("cfg", {}));
-  const fmt = { speed: (v) => v.toFixed(1) + "×", accel: (v) => v.toFixed(1), scroll: (v) => v.toFixed(1) + "×" };
-  for (const k of ["speed", "accel", "scroll"]) {
+  const fmt = { speed: (v) => v.toFixed(1) + "×", accel: (v) => v.toFixed(1), scroll: (v) => v.toFixed(1) + "×", zoom: (v) => v.toFixed(1) + "×", airSpeed: (v) => String(v) };
+  for (const k of Object.keys(fmt)) {
     const el = $("#s-" + k), out = $("#o-" + k);
     el.value = cfg[k]; out.textContent = fmt[k](cfg[k]);
     el.addEventListener("input", () => { cfg[k] = +el.value; out.textContent = fmt[k](cfg[k]); store.set("cfg", cfg); });
   }
-  for (const k of ["natural", "tap"]) {
+  for (const k of ["natural", "tap", "clutch", "invX", "invY"]) {
     const el = $("#s-" + k);
     el.checked = cfg[k];
-    el.addEventListener("change", () => { cfg[k] = el.checked; store.set("cfg", cfg); });
+    el.addEventListener("change", () => { cfg[k] = el.checked; store.set("cfg", cfg); updateHint(); updateAiming(); });
   }
   const sheet = $("#settings");
   $("#settings-btn").addEventListener("click", () => sheet.showModal());
-  sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); }); // tap backdrop
+  for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
   $("#forget").addEventListener("click", () => { sheet.close(); store.del("code"); showPairing(""); closeSocket(); });
 
   // ------------------------------------------------------------------ connection
   let ws = null, authed = false, everConnected = false, retry = 0, retryTimer = 0, veilTimer = 0;
   const statusEl = $("#status"), statusText = $("#status-text");
 
-  function setStatus(state, html) { statusEl.dataset.state = state; statusText.innerHTML = html; }
   function send(obj) { if (ws && authed && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
-
   function veil(show, title, sub) {
-    $("#pad-veil").classList.toggle("show", show);
+    $("#veil").classList.toggle("show", show);
     if (title) $("#veil-title").textContent = title;
     $("#veil-sub").textContent = sub || "";
   }
@@ -317,9 +416,9 @@
     const code = store.get("code", "");
     if (!code) return showPairing("");
     if (ws && ws.readyState <= 1) return;
-    setStatus("wait", "Connecting…");
+    statusEl.dataset.state = "wait"; statusText.textContent = "Connecting…";
     authed = false;
-    const sock = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    const sock = new WebSocket((SECURE ? "wss://" : "ws://") + location.host + "/ws");
     ws = sock;
     let rejected = false;
     sock.onopen = () => sock.send(JSON.stringify({ t: "auth", code }));
@@ -330,7 +429,8 @@
         authed = true; everConnected = true; retry = 0;
         clearTimeout(veilTimer); veil(false);
         document.body.classList.remove("pairing");
-        setStatus("on", "Connected to <b></b>");
+        statusEl.dataset.state = "on";
+        statusText.innerHTML = '<span class="sr">Connected to </span><b></b>';
         statusText.querySelector("b").textContent = m.host || "your laptop";
         keepAwake();
       } else {
@@ -343,14 +443,13 @@
       if (ws !== sock) return;
       authed = false; ws = null;
       if (rejected || document.body.classList.contains("pairing")) return;
-      setStatus("off", "Not connected");
+      statusEl.dataset.state = "off"; statusText.textContent = "Not connected";
+      const sub = "Check that bouse is still running and you’re on the same Wi-Fi.";
       if (everConnected) {
         veil(true, "Reconnecting…");
         clearTimeout(veilTimer);
-        veilTimer = setTimeout(() => veil(true, "Can’t reach your laptop", "Check that bouse is still running and you’re on the same Wi-Fi."), 5000);
-      } else {
-        veil(true, "Can’t reach your laptop", "Check that bouse is running and you’re on the same Wi-Fi.");
-      }
+        veilTimer = setTimeout(() => veil(true, "Can’t reach your laptop", sub), 5000);
+      } else veil(true, "Can’t reach your laptop", sub);
       retry = Math.min(retry + 1, 6);
       retryTimer = setTimeout(connect, [0, 300, 700, 1200, 2000, 3000, 4000][retry]);
     };
@@ -366,6 +465,23 @@
   let wakeLock = null;
   async function keepAwake() {
     try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => (wakeLock = null)); } } catch {}
+  }
+
+  // ------------------------------------------------------------------ HTTPS upgrade
+  // If this phone already trusts bouse's certificate, hop to the secure address,
+  // where the gyroscope is available. Settings and the code come along.
+  async function httpsReady() {
+    if (!HTTPS_PORT || SECURE) return false;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 2500);
+    try {
+      await fetch(`https://${location.hostname}:${HTTPS_PORT}/ping`, { mode: "no-cors", cache: "no-store", signal: ctl.signal });
+      return true;
+    } catch { return false; } finally { clearTimeout(timer); }
+  }
+  function goSecure(m) {
+    const p = new URLSearchParams({ code: store.get("code", ""), cfg: JSON.stringify(cfg), mode: m || store.get("mode", "touch") });
+    location.href = `https://${location.hostname}:${HTTPS_PORT}/#${p}`;
   }
 
   // ------------------------------------------------------------------ pairing
@@ -391,26 +507,122 @@
     closeSocket(); retry = 0; connect();
   });
 
-  // ------------------------------------------------------------------ trackpad
-  const pad = $("#pad"), hint = $("#hint");
-  const TAP_MS = 260, TAP_SLOP = 10, DRAG_WINDOW = 300;
-  const pts = new Map();     // touch id -> {x, y, t, dot}
-  let g = null;              // the current gesture
-  let lastTap = { t: 0, x: 0, y: 0 };
-  let dragging = false;
-  let mx = 0, my = 0, sx = 0, sy = 0, frame = 0;
-  let uses = store.get("uses", 0);
-  if (uses >= 6) hint.classList.add("gone");
-
+  // ------------------------------------------------------------------ shared pointer state
+  let mx = 0, my = 0, sx = 0, sy = 0, zz = 0, frame = 0;
   function flush() {
     frame = 0;
     if (mx || my) { send({ t: "m", x: +mx.toFixed(2), y: +my.toFixed(2) }); mx = my = 0; }
     if (sx || sy) { send({ t: "s", x: +sx.toFixed(3), y: +sy.toFixed(3) }); sx = sy = 0; }
+    if (zz) { send({ t: "z", v: +zz.toFixed(3) }); zz = 0; }
   }
   const schedule = () => { if (!frame) frame = requestAnimationFrame(flush); };
+  let freezeUntil = 0; // briefly ignore the gyro so pressing a button doesn't jolt the pointer
+  const freeze = (ms) => { freezeUntil = Math.max(freezeUntil, performance.now() + ms); };
 
-  function dotAt(p) { p.dot.style.transform = `translate(${p.x - padRect.left}px, ${p.y - padRect.top}px)`; }
+  const pts = new Map(); // palm touches: id -> {x, y, t, dot}
+  const held = new Set(); // mouse buttons held down
+
+  // ------------------------------------------------------------------ modes
+  let mode = store.get("mode", "touch");
+  if (mode === "air" && !SECURE) mode = "touch";
+  const hint = $("#hint");
+  let uses = store.get("uses", 0);
+  let motionState = "off"; // off | asking | on | denied
+
+  function updateHint() {
+    let text;
+    if (mode === "air") {
+      if (motionState === "denied") text = "Safari blocked motion access. Reload the page and tap Allow when asked.";
+      else if (motionState !== "on") text = "Tap here to start the air mouse";
+      else text = cfg.clutch ? "Hold your thumb here and point at your screen" : "Point at your screen to move";
+      hint.classList.remove("gone");
+    } else {
+      text = "Slide to move · tap to click<br>Two fingers to scroll · pinch to zoom";
+      hint.classList.toggle("gone", uses >= 6);
+    }
+    hint.innerHTML = text;
+  }
+  function setMode(m) {
+    if (m === "air" && !SECURE) { openSetup(); return; }
+    mode = m; store.set("mode", m);
+    $("#mode-touch").setAttribute("aria-pressed", String(m === "touch"));
+    $("#mode-air").setAttribute("aria-pressed", String(m === "air"));
+    document.body.classList.toggle("air", m === "air");
+    if (m === "air") ensureMotion(); // inside the tap, so iOS can show its prompt
+    updateAiming(); updateHint();
+  }
+  $("#mode-touch").addEventListener("click", () => setMode("touch"));
+  $("#mode-air").addEventListener("click", () => setMode("air"));
+
+  // ------------------------------------------------------------------ air mouse (gyroscope)
+  async function ensureMotion() {
+    if (motionState === "on" || motionState === "asking") return;
+    if (!("DeviceMotionEvent" in window)) { motionState = "denied"; updateHint(); return; }
+    try {
+      if (typeof DeviceMotionEvent.requestPermission === "function") {
+        motionState = "asking";
+        const r = await DeviceMotionEvent.requestPermission();
+        if (r !== "granted") { motionState = "denied"; updateHint(); return; }
+      }
+      window.addEventListener("devicemotion", onMotion);
+      motionState = "on";
+    } catch { motionState = "denied"; }
+    updateHint(); updateAiming();
+  }
+
+  // "Up" in the phone's own axes, from gravity. Projecting the rotation onto it
+  // gives a turn left/right that works whether the phone is held flat like a
+  // remote or upright like a pointer.
+  const up = [0, 0, 1];
+  let lastMotion = 0;
+  function onMotion(e) {
+    const now = performance.now();
+    const dt = lastMotion ? Math.min((now - lastMotion) / 1000, 0.05) : 0;
+    lastMotion = now;
+    const g = e.accelerationIncludingGravity;
+    if (g && g.x != null) {
+      const n = Math.hypot(g.x, g.y, g.z);
+      if (n > 3) {
+        let ux = g.x / n, uy = g.y / n, uz = g.z / n;
+        // Browsers disagree on gravity's sign; in any normal grip "up" points
+        // toward the top and/or the face of the screen.
+        if (uy + uz < 0) { ux = -ux; uy = -uy; uz = -uz; }
+        up[0] += (ux - up[0]) * 0.12; up[1] += (uy - up[1]) * 0.12; up[2] += (uz - up[2]) * 0.12;
+        const l = Math.hypot(up[0], up[1], up[2]) || 1; up[0] /= l; up[1] /= l; up[2] /= l;
+      }
+    }
+    const r = e.rotationRate;
+    if (!dt || !r || r.alpha == null || !aimingNow(now)) return;
+    // Safari and Chrome report rotationRate as alpha = x axis, beta = y, gamma = z (deg/s).
+    const wx = r.alpha, wy = r.beta || 0, wz = r.gamma || 0;
+    const yaw = wx * up[0] + wy * up[1] + wz * up[2]; // turning left/right
+    const pitch = wx;                                  // tilting the top up/down
+    const DEAD = 1.5; // deg/s: hides hand tremor
+    const soft = (w) => { const a = Math.abs(w); return a < DEAD ? 0 : Math.sign(w) * (a - DEAD); };
+    const boost = (w) => 1 + cfg.accel * 0.35 * Math.min(Math.abs(w) / 90, 2);
+    let dx = -soft(yaw) * dt * cfg.airSpeed * boost(yaw);
+    let dy = -soft(pitch) * dt * cfg.airSpeed * boost(pitch);
+    if (cfg.invX) dx = -dx;
+    if (cfg.invY) dy = -dy;
+    if (dx || dy) { mx += dx; my += dy; schedule(); }
+  }
+
+  function aimingNow(now) {
+    if (mode !== "air" || motionState !== "on" || now < freezeUntil) return false;
+    return !cfg.clutch || pts.size === 1 || held.size > 0;
+  }
+  function updateAiming() {
+    document.body.classList.toggle("aiming", mode === "air" && motionState === "on" && (!cfg.clutch || pts.size === 1 || held.size > 0));
+  }
+
+  // ------------------------------------------------------------------ palm (touchpad)
+  const pad = $("#pad");
+  const TAP_MS = 260, TAP_SLOP = 10, DRAG_WINDOW = 300;
+  let g = null;
+  let lastTap = { t: 0, x: 0, y: 0 };
+  let dragging = false;
   let padRect = pad.getBoundingClientRect();
+  function dotAt(p) { p.dot.style.transform = `translate(${p.x - padRect.left}px, ${p.y - padRect.top}px)`; }
 
   pad.addEventListener("touchstart", (e) => {
     e.preventDefault();
@@ -427,11 +639,14 @@
       const t0 = e.changedTouches[0];
       g = {
         start: now, max: 0, travel: 0,
-        // Tap, then touch again and slide: drag (like a laptop trackpad).
-        armed: cfg.tap && now - lastTap.t < DRAG_WINDOW && Math.hypot(t0.clientX - lastTap.x, t0.clientY - lastTap.y) < 60,
+        // Touch mode: tap, then touch again and slide to drag.
+        armed: mode === "touch" && cfg.tap && now - lastTap.t < DRAG_WINDOW && Math.hypot(t0.clientX - lastTap.x, t0.clientY - lastTap.y) < 60,
       };
+      freeze(90);
     }
     g.max = Math.max(g.max, pts.size);
+    g.lastDist = null;
+    updateAiming();
   }, { passive: false });
 
   pad.addEventListener("touchmove", (e) => {
@@ -448,26 +663,43 @@
     }
     if (!n) return;
     const count = pts.size;
-    if (count === 2) { dx /= 2; dy /= 2; } // average the two fingers
+    if (count === 2) { dx /= 2; dy /= 2; }
     g.travel += Math.hypot(dx, dy);
 
     if (count === 1 && g.max === 1) {
+      if (mode !== "touch") return; // in air mode the thumb just holds; the gyro aims
       if (g.armed && !dragging && g.travel > 4) {
         dragging = true; send({ t: "d", b: "left" });
         for (const p of pts.values()) p.dot.classList.add("dragging");
       }
-      // Pointer acceleration: faster flicks travel further.
       const v = Math.hypot(dx, dy) / dt; // CSS px per ms
       const gain = cfg.speed * (1 + cfg.accel * Math.min(Math.max(v - 0.15, 0), 2.5));
       mx += dx * gain; my += dy * gain;
       schedule();
     } else if (count === 2) {
-      // Scroll in wheel "notches". Screen y grows downward, wheel y grows upward.
-      const k = cfg.scroll / 38;
-      const dir = cfg.natural ? 1 : -1;
-      sy += dy * k * dir;
-      sx += -dx * k * dir;
-      schedule();
+      // Two fingers either scroll (move together) or zoom (pinch/spread).
+      // Decide once per gesture, from whichever happens first.
+      const [a, b] = [...pts.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const dd = g.lastDist == null ? 0 : dist - g.lastDist;
+      g.lastDist = dist;
+      g.travel += Math.abs(dd);
+      if (!g.two) {
+        g.pinch = (g.pinch || 0) + dd;
+        g.pan = (g.pan || 0) + Math.hypot(dx, dy);
+        if (Math.abs(g.pinch) > 16 && Math.abs(g.pinch) > g.pan) g.two = "zoom";
+        else if (g.pan > 16) g.two = "scroll";
+      }
+      if (g.two === "scroll") {
+        // Wheel notches. Screen y grows down, wheel y grows up.
+        const k = cfg.scroll / 38, dir = cfg.natural ? 1 : -1;
+        sy += dy * k * dir;
+        sx += -dx * k * dir;
+        schedule();
+      } else if (g.two === "zoom") {
+        zz += dd / 40 * cfg.zoom; // spread = zoom in
+        schedule();
+      }
     }
   }, { passive: false });
 
@@ -480,11 +712,15 @@
       setTimeout(() => p.dot.remove(), 200);
       pts.delete(t.identifier);
     }
+    updateAiming();
+    if (g) g.lastDist = null;
     if (pts.size || !g) return;
     flush();
     const now = performance.now();
     const isTap = e.type === "touchend" && g.travel < TAP_SLOP && now - g.start < TAP_MS;
-    if (dragging) {
+    if (mode === "air" && motionState !== "on") {
+      ensureMotion(); // the first tap after loading in air mode asks for motion access
+    } else if (dragging) {
       dragging = false; send({ t: "u", b: "left" });
     } else if (isTap && cfg.tap) {
       if (g.max === 1) {
@@ -493,8 +729,9 @@
         lastTap = { t: now, x: t0.clientX, y: t0.clientY };
       } else if (g.max === 2) send({ t: "c", b: "right" });
       else send({ t: "c", b: "middle" });
+      freeze(90);
     }
-    if (uses < 6 && (isTap || g.travel > 40)) {
+    if (mode === "touch" && uses < 6 && (isTap || g.travel > 40)) {
       uses++; store.set("uses", uses);
       if (uses >= 6) hint.classList.add("gone");
     }
@@ -503,29 +740,84 @@
   pad.addEventListener("touchend", endTouch, { passive: false });
   pad.addEventListener("touchcancel", endTouch, { passive: false });
 
-  // Mouse/trackpad fallback, handy for testing the page on a laptop browser.
+  // Mouse fallback, handy for trying the page in a laptop browser.
   let mouseDown = false;
   pad.addEventListener("mousedown", () => (mouseDown = true));
   window.addEventListener("mouseup", () => (mouseDown = false));
-  pad.addEventListener("mousemove", (e) => { if (mouseDown) { mx += e.movementX * cfg.speed; my += e.movementY * cfg.speed; schedule(); } });
+  pad.addEventListener("mousemove", (e) => { if (mouseDown && mode === "touch") { mx += e.movementX * cfg.speed; my += e.movementY * cfg.speed; schedule(); } });
 
-  // ------------------------------------------------------------------ click buttons
-  const held = new Set();
-  for (const btn of document.querySelectorAll("#clicks button")) {
+  // ------------------------------------------------------------------ mouse buttons
+  for (const btn of document.querySelectorAll(".mb")) {
     const b = btn.dataset.btn;
-    const down = (e) => { e.preventDefault(); btn.setPointerCapture?.(e.pointerId); btn.classList.add("down"); held.add(b); send({ t: "d", b }); };
-    const up = (e) => { if (!held.has(b)) return; btn.classList.remove("down"); held.delete(b); send({ t: "u", b }); };
-    btn.addEventListener("pointerdown", down);
-    btn.addEventListener("pointerup", up);
-    btn.addEventListener("pointercancel", up);
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      btn.setPointerCapture?.(e.pointerId);
+      btn.classList.add("down"); held.add(b); freeze(130);
+      send({ t: "d", b }); updateAiming();
+    });
+    const release = () => {
+      if (!held.has(b)) return;
+      btn.classList.remove("down"); held.delete(b); freeze(130);
+      send({ t: "u", b }); updateAiming();
+    };
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointercancel", release);
     btn.addEventListener("contextmenu", (e) => e.preventDefault());
   }
+
+  // Scroll wheel: drag to scroll like rolling a real wheel, tap to middle-click.
+  const wheel = $("#wheel");
+  let wheelTouch = null, ridge = 0;
+  wheel.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    if (wheelTouch) return;
+    const t = e.changedTouches[0];
+    wheelTouch = { id: t.identifier, y: t.clientY, start: performance.now(), travel: 0 };
+    wheel.classList.add("on");
+  }, { passive: false });
+  wheel.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    if (!wheelTouch) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier !== wheelTouch.id) continue;
+      const dy = t.clientY - wheelTouch.y;
+      wheelTouch.y = t.clientY; wheelTouch.travel += Math.abs(dy);
+      sy += -dy * cfg.scroll / 14; // finger down = roll the wheel toward you = scroll down
+      ridge += dy; wheel.style.backgroundPositionY = ridge + "px";
+      schedule();
+    }
+  }, { passive: false });
+  const wheelEnd = (e) => {
+    e.preventDefault();
+    if (!wheelTouch || ![...e.changedTouches].some((t) => t.identifier === wheelTouch.id)) return;
+    if (e.type === "touchend" && wheelTouch.travel < 6 && performance.now() - wheelTouch.start < TAP_MS) {
+      send({ t: "c", b: "middle" });
+    }
+    wheelTouch = null; wheel.classList.remove("on");
+  };
+  wheel.addEventListener("touchend", wheelEnd, { passive: false });
+  wheel.addEventListener("touchcancel", wheelEnd, { passive: false });
+
   function releaseAll() {
     for (const b of held) send({ t: "u", b });
     held.clear();
-    document.querySelectorAll("#clicks .down").forEach((el) => el.classList.remove("down"));
+    document.querySelectorAll(".mb.down").forEach((el) => el.classList.remove("down"));
     if (dragging) { dragging = false; send({ t: "u", b: "left" }); }
+    updateAiming();
   }
+
+  // ------------------------------------------------------------------ air mouse setup (HTTP only)
+  const setup = $("#setup"), setupErr = $("#setup-err");
+  function openSetup() {
+    setupErr.textContent = HTTPS_PORT ? "" : "Air mouse is off on the laptop. Run  pip install -r requirements.txt  and restart bouse.";
+    setup.showModal();
+  }
+  $("#setup-close").addEventListener("click", () => setup.close());
+  $("#setup-done").addEventListener("click", async () => {
+    setupErr.textContent = "Checking…";
+    if (await httpsReady()) { store.set("mode", "air"); goSecure("air"); }
+    else setupErr.textContent = "Your phone doesn’t trust the certificate yet. Check step 3: the switch in Certificate Trust Settings has to be on.";
+  });
 
   // ------------------------------------------------------------------ keyboard
   // The hidden textarea keeps a mirror of what was typed. Each input is diffed
@@ -536,7 +828,7 @@
   let prev = SENT;
   const resetKbd = () => { kbd.value = prev = SENT; kbd.setSelectionRange(1, 1); };
 
-  kbdBtn.addEventListener("pointerdown", (e) => e.preventDefault()); // don't steal focus first
+  kbdBtn.addEventListener("pointerdown", (e) => e.preventDefault());
   kbdBtn.addEventListener("click", () => {
     if (document.activeElement === kbd) kbd.blur();
     else { resetKbd(); kbd.focus(); }
@@ -549,15 +841,12 @@
     while (i < prev.length && i < cur.length && prev[i] === cur[i]) i++;
     for (let d = prev.length - i; d > 0; d--) send({ t: "k", v: "backspace" });
     const added = cur.slice(i);
-    if (added) {
-      // Send newlines as Enter, everything else as text.
-      added.split(/(\n)/).forEach((part) => { if (part === "\n") send({ t: "k", v: "enter" }); else if (part) send({ t: "txt", v: part }); });
-    }
+    if (added) added.split(/(\n)/).forEach((part) => { if (part === "\n") send({ t: "k", v: "enter" }); else if (part) send({ t: "txt", v: part }); });
     prev = cur;
     if (!cur.startsWith(SENT) || cur.length > 200 || added.includes("\n")) resetKbd();
   });
   for (const k of document.querySelectorAll("#keys button")) {
-    k.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the keyboard open
+    k.addEventListener("pointerdown", (e) => e.preventDefault());
     k.addEventListener("click", () => { send({ t: "k", v: k.dataset.key }); if (k.dataset.key === "enter") resetKbd(); });
   }
 
@@ -573,15 +862,16 @@
   vv?.addEventListener("scroll", fit);
   fit();
 
-  // Block Safari's pinch-zoom and double-tap gestures on the control surface.
   document.addEventListener("gesturestart", (e) => e.preventDefault());
   document.addEventListener("dblclick", (e) => e.preventDefault());
 
   // ------------------------------------------------------------------ start
-  const m = location.hash.match(/code=(\d{4})/);
-  if (m) { store.set("code", m[1]); history.replaceState(null, "", location.pathname); }
-  if (store.get("code", "")) { document.body.classList.remove("pairing"); connect(); }
-  else showPairing("");
+  setMode(mode);
+  if (store.get("code", "")) {
+    document.body.classList.remove("pairing");
+    connect();
+    httpsReady().then((ok) => { if (ok) goSecure(); });
+  } else showPairing("");
 })();
 </script>
 </body>
