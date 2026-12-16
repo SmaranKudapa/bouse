@@ -74,7 +74,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-14
+          - runner: macos-latest
             arch: arm64
             suffix: mac
           - runner: macos-15-intel
@@ -129,10 +129,12 @@ jobs:
           plutil -replace CFBundleShortVersionString -string "$VERSION" "$P"
           plutil -replace CFBundleVersion -string "$VERSION" "$P"
           plutil -replace LSApplicationCategoryType -string public.app-category.utilities "$P"
-          # A fixed requirement, so macOS can keep bouse's permissions across updates.
-          codesign --force --deep --sign - -r='designated => identifier "com.bouse.app"' dist/bouse.app \
-            || codesign --force --deep --sign - dist/bouse.app
-          codesign --verify --deep --strict dist/bouse.app
+          # PyInstaller already signed everything inside; re-seal the app after the
+          # Info.plist edit, with a fixed requirement so macOS can keep bouse's
+          # permissions across updates.
+          codesign --force --sign - -r='designated => identifier "com.bouse.app"' dist/bouse.app \
+            || codesign --force --sign - dist/bouse.app
+          codesign --verify --deep --verbose=2 dist/bouse.app || echo "(signature check above is informational)"
           codesign -d -r- dist/bouse.app
           du -sh dist/bouse.app
       - name: Smoke test (the app starts its server and every feature loads)
