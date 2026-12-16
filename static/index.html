@@ -27,6 +27,11 @@
     --soft: #f2f2f2;      /* secondary keys */
     --rule: #e2e2e2;      /* hairlines inside sheets */
     --mute: #666;         /* secondary text, 5.7:1 on white */
+    --tint: rgba(0,0,0,.08);   /* finger dots, ripples */
+    --tint2: rgba(0,0,0,.22);
+    --veil: rgba(255,255,255,.94);
+    --faint: #b5b5b5;     /* the mode icon at rest */
+    --dots: rgba(0,0,0,.16);
     --bar: 6px;           /* divider thickness */
     --ease: cubic-bezier(.22,1,.36,1);
     --spring: cubic-bezier(.34,1.4,.64,1);
@@ -36,15 +41,22 @@
     --font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
     color-scheme: light;
   }
+  /* Dark mode: the same design, inverted. */
+  body.dark {
+    --paper: #000; --ink: #fff; --press: #1e1e1e; --soft: #121212; --rule: #262626; --mute: #9a9a9a;
+    --tint: rgba(255,255,255,.1); --tint2: rgba(255,255,255,.26); --veil: rgba(0,0,0,.92);
+    --faint: #4a4a4a; --dots: rgba(255,255,255,.18);
+    color-scheme: dark;
+  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; border-radius: 0; }
   html, body {
-    margin: 0; height: 100%; overflow: hidden; background: var(--ink);
+    margin: 0; height: 100%; overflow: hidden; background: #000;
     color: var(--ink); overscroll-behavior: none; touch-action: none;
     font: 400 16px/1.5 var(--font); letter-spacing: .005em;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     -webkit-font-smoothing: antialiased;
   }
-  body { position: fixed; inset: 0; }
+  body { position: fixed; inset: 0; background: var(--ink); transition: background .3s; }
   button { font: inherit; color: inherit; cursor: pointer; }
   :focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
 
@@ -111,7 +123,8 @@
     transition: transform .5s var(--drawer), opacity .5s;
     transform-origin: 50% 100%;
   }
-  body.drawer-open #stage { transform: scale(.94) translateY(12px); opacity: .5; }
+  body.drawer-open #stage { transform: scale(.94) translateY(12px); opacity: .4; }
+  body.drawer-open { background: var(--paper); } /* the dimmed mouse fades toward the theme's own colour */
 
   /* ---- the mouse: three white boxes, black bars between ------------------ */
   #mouse {
@@ -130,7 +143,7 @@
   .mb.down { background: var(--press); }
   .ripple {
     position: absolute; width: 300px; height: 300px; margin: -150px 0 0 -150px; border-radius: 50%;
-    background: rgba(0,0,0,.07); pointer-events: none; animation: ripple .6s var(--ease) forwards;
+    background: var(--tint); pointer-events: none; animation: ripple .6s var(--ease) forwards;
   }
   @keyframes ripple { from { transform: scale(.05); opacity: 1; } to { transform: scale(1); opacity: 0; } }
 
@@ -160,7 +173,7 @@
   #pad { position: relative; overflow: hidden; touch-action: none; background: var(--paper); }
   #grid { position: absolute; inset: -36px; will-change: transform; }
   body.desk #grid { /* in desk mode a faint mouse-pad dot grid slides under the phone */
-    background: radial-gradient(circle, rgba(0,0,0,.16) 1.2px, transparent 1.6px) 0 0 / 18px 18px;
+    background: radial-gradient(circle, var(--dots) 1.2px, transparent 1.6px) 0 0 / 18px 18px;
   }
   #hint {
     position: absolute; left: 0; right: 0; bottom: 10%; margin: 0; padding: 0 30px;
@@ -171,23 +184,26 @@
   #hint.swap { animation: hint-in .5s var(--ease); }
   @keyframes hint-in { from { opacity: 0; transform: translateY(8px); } }
   body.kb-open #hint { opacity: 0; }
+  /* One icon per mode, always on the palm: a fingertip (touch), a
+     crosshair (air), four-way arrows (desk). */
   #reticle {
     position: absolute; left: 50%; top: 40%; width: 76px; height: 76px; margin: -38px 0 0 -38px;
-    color: #b5b5b5; display: none; pointer-events: none; transition: color .3s;
+    color: var(--faint); pointer-events: none; transition: color .3s;
   }
-  body.air #reticle, body.desk #reticle { display: block; animation: pop .6s var(--spring); }
-  body.aiming #reticle { color: var(--ink); }
+  #reticle.pop { animation: pop .6s var(--spring); }
+  body.aiming #reticle, #pad.touched #reticle { color: var(--ink); }
   #reticle .spin { transform-origin: 38px 38px; animation: spin 9s linear infinite; animation-play-state: paused; }
   body.aiming #reticle .spin { animation-play-state: running; }
-  body.desk #reticle .cross { display: none; }
-  body:not(.desk) #reticle .arrows { display: none; }
+  body.touch #reticle .spin { display: none; }
+  #reticle .tap, #reticle .cross, #reticle .arrows { display: none; }
+  body.touch #reticle .tap, body.air #reticle .cross, body.desk #reticle .arrows { display: inline; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes pop { from { transform: scale(.4); opacity: 0; } }
   .finger { position: absolute; left: 0; top: 0; pointer-events: none; }
   .finger i, .finger b { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; }
-  .finger i { background: rgba(0,0,0,.08); transition: opacity .25s, transform .25s var(--ease); }
+  .finger i { background: var(--tint); transition: opacity .25s, transform .25s var(--ease); }
   .finger b { border: 1.5px solid var(--ink); animation: ring .6s var(--ease) forwards; }
-  .finger.dragging i { background: rgba(0,0,0,.22); }
+  .finger.dragging i { background: var(--tint2); }
   .finger.out i { opacity: 0; transform: scale(.6); }
   @keyframes ring { from { transform: scale(.5); opacity: .8; } to { transform: scale(1.8); opacity: 0; } }
   .handshake {
@@ -198,7 +214,7 @@
   @keyframes handshake { from { transform: scale(.3) rotate(0); opacity: 1; } to { transform: scale(6) rotate(45deg); opacity: 0; } }
   #veil {
     position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; gap: 6px; text-align: center;
-    background: rgba(255,255,255,.94); opacity: 0; pointer-events: none; transition: opacity .35s var(--ease);
+    background: var(--veil); opacity: 0; pointer-events: none; transition: opacity .35s var(--ease);
     padding: 40px;
   }
   #veil.show { opacity: 1; }
@@ -346,6 +362,7 @@
           <g class="spin"><circle cx="38" cy="38" r="30" stroke-dasharray="3 7"/></g>
           <g class="cross"><circle cx="38" cy="38" r="16"/><path d="M38 14v10M38 52v10M14 38h10M52 38h10" stroke-linecap="round"/><circle cx="38" cy="38" r="1.8" fill="currentColor" stroke="none"/></g>
           <g class="arrows" stroke-linecap="round" stroke-linejoin="round"><path d="M38 22v32M22 38h32"/><path d="M33 27l5-5 5 5M33 49l5 5 5-5M27 33l-5 5 5 5M49 33l5 5-5 5"/></g>
+          <g class="tap" stroke-linecap="round"><circle cx="38" cy="38" r="6" fill="currentColor" stroke="none"/><circle cx="38" cy="38" r="14"/><path d="M38 14a24 24 0 0 1 24 24M38 62a24 24 0 0 1-24-24" stroke-dasharray="2 5"/></g>
         </svg>
         <p id="hint"></p>
       </div>
@@ -408,6 +425,14 @@
       <button class="icon-btn" value="close" aria-label="Close settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
+    </div>
+    <h3>Appearance</h3>
+    <div class="row">
+      <label>Theme</label>
+      <div class="choice" role="radiogroup" aria-label="Theme">
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </div>
     </div>
     <h3>Air and desk</h3>
     <div class="row">
@@ -518,7 +543,7 @@
   window.addEventListener("hashchange", () => location.reload()); // a new QR scanned while open
 
   // ------------------------------------------------------------------ settings
-  const DEFAULTS = { speed: 1.8, accel: 1.2, scroll: 1, zoom: 1, deskSpeed: 1, side: "off", natural: true, tap: true, airSpeed: 28, clutch: true, invX: false, invY: false };
+  const DEFAULTS = { speed: 1.8, accel: 1.2, scroll: 1, zoom: 1, deskSpeed: 1, side: "off", theme: "light", natural: true, tap: true, airSpeed: 28, clutch: true, invX: false, invY: false };
   const cfg = Object.assign({}, DEFAULTS, store.get("cfg", {}));
   const fmt = { speed: (v) => v.toFixed(1) + "×", accel: (v) => v.toFixed(1), scroll: (v) => v.toFixed(1) + "×", zoom: (v) => v.toFixed(1) + "×", airSpeed: (v) => String(v), deskSpeed: (v) => v.toFixed(1) + "×" };
   for (const k of Object.keys(fmt)) {
@@ -535,6 +560,16 @@
     r.checked = r.value === cfg.side;
     r.addEventListener("change", () => { cfg.side = r.value; store.set("cfg", cfg); applySide(); });
   }
+  for (const r of document.querySelectorAll('input[name="theme"]')) {
+    r.checked = r.value === cfg.theme;
+    r.addEventListener("change", () => { cfg.theme = r.value; store.set("cfg", cfg); applyTheme(); });
+  }
+  function applyTheme() {
+    const dark = cfg.theme === "dark";
+    document.body.classList.toggle("dark", dark);
+    document.querySelector('meta[name="theme-color"]').content = dark ? "#000000" : "#ffffff";
+  }
+  applyTheme();
   function applySide() {
     document.body.classList.toggle("side-left", cfg.side === "left");
     document.body.classList.toggle("side-right", cfg.side === "right");
@@ -803,22 +838,28 @@
   if (mode !== "touch" && !SECURE) mode = "touch";
   const MOTION = () => mode === "air" || mode === "desk";
   const hint = $("#hint");
-  let uses = store.get("uses", 0);
+  const uses = Object.assign({ touch: 0, air: 0, desk: 0 }, store.get("uses2", {}));
+  const LEARNED = 5; // after this many uses of a mode, its how-to text goes away
+  function used(m) {
+    if (uses[m] >= LEARNED) return;
+    uses[m]++; store.set("uses2", uses);
+    if (uses[m] >= LEARNED && m === mode) hint.classList.add("gone");
+  }
   let motionState = "off"; // off | asking | on | denied
   let lastHint = "";
 
   function updateHint() {
     let text;
+    let must = false; // things you have to act on always show
     if (MOTION()) {
-      if (motionState === "denied") text = "Safari blocked motion access. Reload the page and tap Allow.";
-      else if (motionState !== "on") text = `Tap here to start ${mode === "air" ? "air" : "desk"} mode`;
+      if (motionState === "denied") { text = "Safari blocked motion access. Reload the page and tap Allow."; must = true; }
+      else if (motionState !== "on") { text = `Tap here to start ${mode === "air" ? "air" : "desk"} mode`; must = true; }
       else if (mode === "air") text = cfg.clutch ? "Hold your thumb here and point at the screen" : "Point at the screen to move";
       else text = cfg.clutch ? "Lay the phone flat, rest your palm here, and slide" : "Lay the phone flat and slide it like a mouse";
-      hint.classList.remove("gone");
     } else {
       text = "Slide to move · tap to click<br>Two fingers to scroll · pinch to zoom";
-      hint.classList.toggle("gone", uses >= 6);
     }
+    hint.classList.toggle("gone", !must && uses[mode] >= LEARNED);
     if (text !== lastHint) { hint.innerHTML = text; hint.classList.remove("swap"); void hint.offsetWidth; hint.classList.add("swap"); lastHint = text; }
   }
   function setMode(m) {
@@ -830,6 +871,7 @@
       if (m === k) $(".seg .pill").style.transform = `translateX(${i * 100}%)`;
     });
     desk.vx = desk.vy = 0;
+    const ret = $("#reticle"); ret.classList.remove("pop"); void ret.getBoundingClientRect(); ret.classList.add("pop");
     if (MOTION()) ensureMotion(); // inside the tap, so iOS can show its prompt
     updateAiming(); updateHint();
   }
@@ -886,7 +928,7 @@
     let dy = -soft(pitch) * dt * cfg.airSpeed * boost(pitch);
     if (cfg.invX) dx = -dx;
     if (cfg.invY) dy = -dy;
-    if (dx || dy) { mx += dx; my += dy; schedule(); }
+    if (dx || dy) { mx += dx; my += dy; schedule(); noteMoved(); }
   }
 
   // ---- desk mode: slide the phone like a mouse. The accelerometer gives
@@ -926,7 +968,7 @@
     let dy = -desk.vy * dt * gain;       // phone's top edge = away from you = pointer up
     if (cfg.invX) dx = -dx;
     if (cfg.invY) dy = -dy;
-    if (dx || dy) { mx += dx; my += dy; schedule(); }
+    if (dx || dy) { mx += dx; my += dy; schedule(); noteMoved(); }
   }
   const holding = () => !cfg.clutch || pts.size > 0 || held.size > 0;
   function deskActive(now) { return mode === "desk" && motionState === "on" && now >= freezeUntil && holding(); }
@@ -945,6 +987,7 @@
   let g = null;
   let lastTap = { t: 0, x: 0, y: 0 };
   let dragging = false;
+  const noteMoved = () => { if (g) g.moved = true; }; // a hold in air/desk mode moved the pointer
   let padRect = pad.getBoundingClientRect();
   function place(p) { p.el.style.transform = `translate(${p.x - padRect.left}px, ${p.y - padRect.top}px)`; }
 
@@ -970,6 +1013,7 @@
     }
     g.max = Math.max(g.max, pts.size);
     g.lastDist = null;
+    pad.classList.add("touched");
     updateAiming();
   }, { passive: false });
 
@@ -1056,10 +1100,9 @@
       else send({ t: "c", b: "middle" });
       freeze(90);
     }
-    if (mode === "touch" && uses < 6 && (isTap || g.travel > 40)) {
-      uses++; store.set("uses", uses);
-      if (uses >= 6) hint.classList.add("gone");
-    }
+    if (mode === "touch" && (isTap || g.travel > 40)) used("touch");
+    else if (MOTION() && motionState === "on" && g.moved) used(mode);
+    pad.classList.remove("touched");
     g = null;
   }
   pad.addEventListener("touchend", endTouch, { passive: false });

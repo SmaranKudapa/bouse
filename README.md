@@ -29,6 +29,7 @@ The whole screen is a mouse, drawn as three white boxes: **left and right button
 | **Desk** | Lay the phone flat and slide it around like a real mouse. |
 | **Keyboard** | A built-in keyboard that types on your laptop, with ctrl, alt and cmd/win shortcuts. |
 | **Side wheel** | An optional tall scroll wheel down the edge of the screen. |
+| **Light / dark** | White boxes on black bars, or the inverse. Light by default. |
 
 ## How it works
 
