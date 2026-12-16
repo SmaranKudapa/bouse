@@ -327,7 +327,13 @@
   }
   #veil.show { opacity: 1; }
   #veil strong { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
-  #veil span { font-size: 15px; color: var(--mute); }
+  #veil span { font-size: 15px; color: var(--mute); max-width: 34ch; justify-self: center; }
+  #veil-retry {
+    justify-self: center; margin-top: 14px; padding: 12px 22px; border: 0; border-radius: 999px;
+    background: var(--ink); color: var(--paper); font: inherit; font-size: 15px; font-weight: 600; pointer-events: auto;
+  }
+  #veil-retry[hidden] { display: none; }
+  #veil-retry:active { transform: scale(.96); }
 
   /* ---- recenter (air mode) ------------------------------------------------ */
   #recenter {
@@ -528,7 +534,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>
       Recenter
     </button>
-    <div id="veil" aria-live="polite"><strong id="veil-title">Reconnecting…</strong><span id="veil-sub"></span></div>
+    <div id="veil" aria-live="polite"><strong id="veil-title">Reconnecting…</strong><span id="veil-sub"></span><button id="veil-retry" hidden>Try again</button></div>
     </div>
     <button id="side-wheel" aria-label="Side scroll wheel: drag to scroll"></button>
   </div>
@@ -823,6 +829,7 @@
   }
   function veil(show, title, sub) {
     $("#veil").classList.toggle("show", show);
+    if (!show) $("#veil-retry").hidden = true;
     if (title) $("#veil-title").textContent = title;
     $("#veil-sub").textContent = sub || "";
   }
@@ -873,8 +880,16 @@
       veilTimer = setTimeout(() => veil(true, title, sub), 6000);
     } else veil(true, title, sub);
     retry = Math.min(retry + 1, 6);
-    // The web version goes through a shared relay, so it backs off harder.
-    const waits = CLOUD ? [0, 1000, 3000, 6000, 12000, 20000, 30000] : [0, 300, 700, 1200, 2000, 3000, 4000];
+    // The web version goes through a free shared relay with a daily message
+    // limit per network, so it gives up after a few tries (and at once if the
+    // relay says the limit is reached) and waits for a tap instead.
+    if (CLOUD && (why === WHY.limit || retry >= 5)) {
+      clearTimeout(veilTimer);
+      veil(true, title, sub);
+      $("#veil-retry").hidden = false;
+      return;
+    }
+    const waits = CLOUD ? [0, 1500, 4000, 8000, 15000] : [0, 300, 700, 1200, 2000, 3000, 4000];
     retryTimer = setTimeout(connect, waits[retry]);
   }
 
@@ -925,7 +940,8 @@
 
   // What went wrong, step by step (shown on the "can't reach" screen).
   const WHY = {
-    relay: { title: "Your phone is offline", sub: "bouse couldn’t reach the internet from your phone. Check Wi-Fi or data." },
+    relay: { title: "Can’t reach the bouse relay", sub: "This network won’t let your phone reach ntfy.sh, the free relay bouse uses to find your laptop. Try your phone’s hotspot, with the laptop connected to it." },
+    limit: { title: "The free relay is full for this network", sub: "ntfy.sh, the relay bouse uses to find your laptop, allows a set number of messages a day per network, and this one has used them up. Use your phone’s hotspot (laptop on it too) or try again later." },
     silent: { title: "Your laptop didn’t answer", sub: "Make sure bouse is running on your laptop (look for its icon by the clock), and the laptop is awake and online." },
     blocked: { title: "This network is blocking bouse", sub: "Your phone and laptop found each other, but the network won’t let them connect directly. Put both on the same Wi-Fi, or connect your laptop to your phone’s hotspot." },
   };
@@ -980,12 +996,14 @@
       let posted;
       try { posted = await fetch(`${RELAY}/${topic}`, { method: "POST", body, signal: ctl.signal }); }
       catch (e) { return fail(WHY.relay); }
+      if (posted.status === 429 || posted.status === 403) return fail(WHY.limit);
       if (!posted.ok) return fail(WHY.relay);
 
       // Listen for the laptop's answer (one streaming request, no polling).
       stage = "listen";
       const timer = setTimeout(() => ctl.abort(), 12000);
       const res = await fetch(`${RELAY}/${topic}/json?since=${since}`, { signal: ctl.signal });
+      if (res.status === 429 || res.status === 403) { clearTimeout(timer); return fail(WHY.limit); }
       const reader = res.body.getReader(), dec = new TextDecoder();
       let buf = "", answered = false;
       while (!answered) {
@@ -1019,6 +1037,12 @@
       fail(stage === "listen" ? WHY.silent : undefined); // the 12 s wait ran out
     }
   }
+
+  $("#veil-retry").addEventListener("click", () => {
+    $("#veil-retry").hidden = true; retry = 0;
+    veil(true, "Connecting…", "");
+    if (!link) connect();
+  });
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") { retry = 0; if (!link) connect(); keepAwake(); }

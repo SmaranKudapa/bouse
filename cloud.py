@@ -123,7 +123,8 @@ class CloudAgent:
                     raise
                 except Exception as e:
                     self.status = "offline"
-                    log.warning("Can't reach the relay (%s). Retrying in %.0fs", e.__class__.__name__, delay)
+                    log.warning("Can't reach the relay (%s%s). Retrying in %.0fs", e.__class__.__name__,
+                                f" {e.status}" if getattr(e, "status", None) else "", delay)
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 30)
 
@@ -225,7 +226,11 @@ class CloudAgent:
                          "(same Wi-Fi or a phone hotspot fixes it)")
                 self.peers.discard(pc)
                 await pc.close()
-        except Exception:
-            log.exception("Couldn't answer the phone")
+        except Exception as e:
+            if getattr(e, "status", None) in (429, 403):
+                log.warning("The relay (ntfy.sh) refused: this network has used up its free messages for today. "
+                            "A phone hotspot works around it.")
+            else:
+                log.exception("Couldn't answer the phone")
             self.peers.discard(pc)
             await pc.close()
