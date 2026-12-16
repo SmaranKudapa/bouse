@@ -32,7 +32,7 @@ The whole screen is a mouse, seen from above: **left and right buttons** at the 
 
 ## How it works
 
-The phone page lives on the web, so it's always secure (HTTPS), which is what lets Safari share the motion sensors. When you scan the QR code, your phone and laptop connect **directly to each other** over your Wi-Fi using WebRTC.
+The phone page lives on the web at [bouse-sigma.vercel.app](https://bouse-sigma.vercel.app), so it's always secure (HTTPS), which is what lets Safari share the motion sensors. When you scan the QR code, your phone and laptop connect **directly to each other** over your Wi-Fi using WebRTC.
 
 To set that connection up, the two sides swap one short "hello" message through [ntfy.sh](https://ntfy.sh), a free public relay. That message is encrypted with a key that only exists in your QR code, so the relay only ever sees scrambled text. After that, every tap and movement goes straight from your phone to your laptop, never through a server.
 

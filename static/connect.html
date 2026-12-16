@@ -33,7 +33,7 @@
   }
   .qr::after { /* a slow scan line, just for fun */
     content: ""; position: absolute; left: 22px; right: 22px; top: 22px; height: 2px; border-radius: 2px;
-    background: rgba(0,0,0,.35); animation: scan 3.2s ease-in-out infinite;
+    background: rgba(0,0,0,.22); animation: scan 3.2s ease-in-out infinite;
   }
   @keyframes scan { 0%, 100% { transform: translateY(0); opacity: 0; } 10%, 90% { opacity: 1; } 50% { transform: translateY(calc(min(420px, 100vw - 48px) - 46px)); } }
   .qr svg { width: 100%; height: 100%; }

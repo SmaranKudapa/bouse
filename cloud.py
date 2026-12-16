@@ -34,7 +34,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 log = logging.getLogger("bouse.cloud")
 
 DEFAULT_RELAY = "https://ntfy.sh"
-DEFAULT_SITE = "https://bouse.vercel.app"
+DEFAULT_SITE = "https://bouse-sigma.vercel.app"
 STUN = "stun:stun.l.google.com:19302"
 MAX_AGE = 120  # seconds: ignore offers older than this (replays)
 
