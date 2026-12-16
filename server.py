@@ -151,6 +151,33 @@ class Controller:
         else:
             self.mouse.move(ix, iy)
 
+    def screen_size(self) -> tuple[int, int] | None:
+        """Size of the main display, in the same units the cursor uses."""
+        try:
+            if sys.platform == "win32":
+                import ctypes
+                u = ctypes.windll.user32
+                return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+            if sys.platform == "darwin":
+                import Quartz
+                b = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID())
+                return int(b.size.width), int(b.size.height)
+            from Xlib import display
+            scr = display.Display().screen()
+            return scr.width_in_pixels, scr.height_in_pixels
+        except Exception:
+            return None
+
+    def center(self) -> None:
+        """Put the pointer in the middle of the main screen (air mode's recenter)."""
+        self._fx = self._fy = 0.0
+        if self.dry:
+            log.info("center")
+            return
+        size = self.screen_size()
+        if size:
+            self.mouse.position = (size[0] // 2, size[1] // 2)
+
     def click(self, button: str, count: int = 1) -> None:
         if self.dry:
             log.info("click %s x%d", button, count)
@@ -271,6 +298,8 @@ def handle(ctl: Controller, msg: dict) -> None:
         if not (isinstance(key, str) and (key in Controller.KEYS or len(key) == 1)):
             raise ValueError("bad key")
         ctl.combo(list(dict.fromkeys(mods)), key)
+    elif t == "center":
+        ctl.center()
     elif t == "z":
         ctl.zoom(_num(msg.get("v", 0), MAX_SCROLL))
     elif t in ("c", "d", "u"):

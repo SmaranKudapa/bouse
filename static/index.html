@@ -250,6 +250,24 @@
   #veil strong { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
   #veil span { font-size: 15px; color: var(--mute); }
 
+  /* ---- recenter (air mode) ------------------------------------------------ */
+  #recenter {
+    position: absolute; z-index: 2; left: 50%; bottom: 22px;
+    display: none; align-items: center; gap: 8px; height: 46px; padding: 0 18px;
+    transform: translateX(-50%); background: var(--paper); color: var(--ink);
+    border: 2px solid var(--ink); font-size: 15px; font-weight: 600; touch-action: none;
+    transition: background .12s, color .12s;
+  }
+  #recenter svg { width: 20px; height: 20px; }
+  body.air #recenter { display: flex; animation: pop .5s var(--spring); }
+  body.air #hint { bottom: calc(10% + 60px); }
+  #recenter:active { background: var(--ink); color: var(--paper); }
+  .snap { /* the reticle flashes inward when you recenter */
+    position: absolute; left: 50%; top: 40%; width: 76px; height: 76px; margin: -38px 0 0 -38px;
+    border: 2px solid var(--ink); pointer-events: none; animation: snap .5s var(--ease) forwards;
+  }
+  @keyframes snap { from { transform: scale(3); opacity: 0; } 40% { opacity: 1; } to { transform: scale(.6); opacity: 0; } }
+
   /* ---- keyboard: white keys, black bars, like the mouse ------------------- */
   #kb {
     position: absolute; z-index: 4; left: 0; right: 0; bottom: 0;
@@ -427,7 +445,11 @@
         </svg>
         <p id="hint"></p>
       </div>
-      <div id="veil" aria-live="polite"><strong id="veil-title">Reconnecting…</strong><span id="veil-sub"></span></div>
+      <button id="recenter" aria-label="Recenter the pointer">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>
+      Recenter
+    </button>
+    <div id="veil" aria-live="polite"><strong id="veil-title">Reconnecting…</strong><span id="veil-sub"></span></div>
     </div>
     <button id="side-wheel" aria-label="Side scroll wheel: drag to scroll"></button>
   </div>
@@ -509,6 +531,10 @@
       <div class="slider"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7l5 5-5 5"/></svg></span><input type="range" id="s-sens" min="0.4" max="2.5" step="0.05" aria-labelledby="l-sens"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l5 5-5 5M10 7l5 5-5 5M16 7l5 5-5 5"/></svg></span></div>
     </div>
     <div class="set">
+      <span class="set-label" id="l-steady">Air steadiness</span>
+      <div class="slider"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-4 2 8 2-9 2 10 2-8 2 6 2-5 2 4 2-2"/></svg></span><input type="range" id="s-steady" min="0" max="2" step="0.05" aria-labelledby="l-steady"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h18"/></svg></span></div>
+    </div>
+    <div class="set">
       <span class="set-label" id="l-scroll">Scroll speed</span>
       <div class="slider"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="8" y="3" width="8" height="18"/><path d="M10 12h4"/></svg></span><input type="range" id="s-scroll" min="0.3" max="3" step="0.05" aria-labelledby="l-scroll"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="8" y="3" width="8" height="18"/><path d="M10 7h4M10 10h4M10 13h4M10 16h4"/></svg></span></div>
     </div>
@@ -516,11 +542,11 @@
     <div class="set">
       <span class="set-label">Scroll direction</span>
       <div class="tiles" role="radiogroup" aria-label="Scroll direction">
-        <label class="tile"><input type="radio" name="natural" value="1"><span>
-          <svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="22" r="4" fill="currentColor" stroke="none"/><path d="M13 16V5M9 9l4-4 4 4"/><rect x="28" y="4" width="14" height="24"/><path d="M35 22V10M31 14l4-4 4 4"/></svg>
-          Natural</span></label>
-        <label class="tile"><input type="radio" name="natural" value="0"><span>
+        <label class="tile"><input type="radio" name="scrollDir" value="normal"><span>
           <svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="22" r="4" fill="currentColor" stroke="none"/><path d="M13 16V5M9 9l4-4 4 4"/><rect x="28" y="4" width="14" height="24"/><path d="M35 10v12M31 18l4 4 4-4"/></svg>
+          Normal</span></label>
+        <label class="tile"><input type="radio" name="scrollDir" value="reverse"><span>
+          <svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="22" r="4" fill="currentColor" stroke="none"/><path d="M13 16V5M9 9l4-4 4 4"/><rect x="28" y="4" width="14" height="24"/><path d="M35 22V10M31 14l4-4 4 4"/></svg>
           Reverse</span></label>
       </div>
     </div>
@@ -618,10 +644,10 @@
   window.addEventListener("hashchange", () => location.reload()); // a new QR scanned while open
 
   // ------------------------------------------------------------------ settings
-  const DEFAULTS = { sens: 1, accel: 1.2, scroll: 1, side: "off", theme: "light", natural: true, tap: true, clutch: true, invX: false, invY: false };
+  const DEFAULTS = { sens: 1, steady: 1, accel: 1.2, scroll: 1, side: "off", theme: "light", scrollDir: "normal", tap: true, clutch: true, invX: false, invY: false };
   const cfg = Object.assign({}, DEFAULTS, store.get("cfg", {}));
   const save = () => store.set("cfg", cfg);
-  for (const k of ["sens", "scroll"]) {
+  for (const k of ["sens", "steady", "scroll"]) {
     const el = $("#s-" + k);
     el.value = cfg[k];
     el.addEventListener("input", () => { cfg[k] = +el.value; save(); });
@@ -631,7 +657,7 @@
     t.setAttribute("aria-pressed", String(!!cfg[k]));
     t.addEventListener("click", () => { cfg[k] = !cfg[k]; t.setAttribute("aria-pressed", String(cfg[k])); save(); updateHint(); updateAiming(); });
   }
-  const radios = { natural: (v) => v === "1", side: (v) => v, theme: (v) => v };
+  const radios = { scrollDir: (v) => v, side: (v) => v, theme: (v) => v };
   for (const [name, parse] of Object.entries(radios)) {
     for (const r of document.querySelectorAll(`input[name="${name}"]`)) {
       r.checked = parse(r.value) === cfg[name];
@@ -1021,6 +1047,7 @@
     updateHint(); updateAiming();
   }
 
+  const air = { wx: 0, wy: 0, calm: 0, locked: false }; // air-mode smoothing state
   // "Up" in the phone's own axes, from gravity. Projecting the rotation onto it
   // gives a turn left/right that works whether the phone is held flat like a
   // remote or upright like a pointer.
@@ -1056,9 +1083,22 @@
     if (!dt || !r || r.alpha == null || !aimingNow(now)) return;
     // Safari and Chrome report rotationRate as alpha = x axis, beta = y, gamma = z (deg/s).
     const wx = r.alpha, wy = r.beta || 0, wz = r.gamma || 0;
-    const yaw = wx * up[0] + wy * up[1] + wz * up[2]; // turning left/right
-    const pitch = wx;                                  // tilting the top up/down
-    const DEAD = 1.5; // deg/s: hides hand tremor
+    let yaw = wx * up[0] + wy * up[1] + wz * up[2]; // turning left/right
+    let pitch = wx;                                  // tilting the top up/down
+    // Steadiness: hand tremor is small and fast, aiming is deliberate.
+    // a) smooth slow motion a lot and fast motion hardly at all,
+    // b) once your hand is still, lock the pointer until you clearly move again.
+    const st = cfg.steady;
+    const speed = Math.hypot(yaw, pitch);
+    let alpha = Math.min(1, (0.12 + speed / 60) / (0.35 + st * 0.65));
+    // Slowing down or stopping is never smoothed, so the pointer stops when you stop.
+    if (speed < Math.hypot(air.wx, air.wy)) alpha = Math.min(1, alpha * 5);
+    air.wx += (yaw - air.wx) * alpha; air.wy += (pitch - air.wy) * alpha;
+    yaw = air.wx; pitch = air.wy;
+    const DEAD = 1.5 + st * 2.5; // deg/s
+    const sm = Math.hypot(yaw, pitch);
+    if (sm < DEAD) { air.calm += dt; if (air.calm > 0.12) air.locked = true; } else air.calm = 0;
+    if (air.locked) { if (sm > DEAD * (1 + st)) air.locked = false; else return; }
     const soft = (w) => { const a = Math.abs(w); return a < DEAD ? 0 : Math.sign(w) * (a - DEAD); };
     const boost = (w) => 1 + cfg.accel * 0.35 * Math.min(Math.abs(w) / 90, 2);
     let dx = -soft(yaw) * dt * 28 * cfg.sens * boost(yaw);
@@ -1254,7 +1294,8 @@
         else if (g.pan > 16) g.two = "scroll";
       }
       if (g.two === "scroll") {
-        const k = cfg.scroll / 38, dir = cfg.natural ? 1 : -1; // wheel notches; wheel y grows up
+        // Normal: fingers up = page up, like a mouse wheel. Reverse: content follows your fingers.
+        const k = cfg.scroll / 38, dir = cfg.scrollDir === "reverse" ? 1 : -1; // wheel notches; wheel y grows up
         sy += dy * k * dir;
         sx += -dx * k * dir;
         schedule();
@@ -1308,6 +1349,15 @@
   pad.addEventListener("mousedown", () => (mouseDown = true));
   window.addEventListener("mouseup", () => (mouseDown = false));
   pad.addEventListener("mousemove", (e) => { if (mouseDown && mode === "touch") { mx += e.movementX * 1.8 * cfg.sens; my += e.movementY * 1.8 * cfg.sens; schedule(); } });
+
+  // ------------------------------------------------------------------ recenter (air mode)
+  $("#recenter").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    send({ t: "center" });
+    mx = my = 0; air.wx = air.wy = 0; freeze(150);
+    const f = document.createElement("div"); f.className = "snap";
+    pad.appendChild(f); setTimeout(() => f.remove(), 550);
+  });
 
   // ------------------------------------------------------------------ mouse buttons
   for (const btn of document.querySelectorAll(".mb")) {
