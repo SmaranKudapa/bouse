@@ -25,6 +25,8 @@ The terminal prints an address, a 4-digit pairing code and a QR code:
   Pairing code:             4821
 ```
 
+**After the first time:** on Windows, just double-click **`start.bat`** in the bouse folder. It sets up the venv the first time and starts the server every time after. To have bouse start whenever you log in, press Win+R, type `shell:startup`, and put a shortcut to `start.bat` in that folder.
+
 Scan the QR code with your iPhone camera and it pairs automatically. You can also type the address into Safari and enter the code. The phone and laptop have to be on the **same Wi-Fi network**.
 
 **Tip:** In Safari, tap Share → **Add to Home Screen**. bouse then opens full-screen like an app.
