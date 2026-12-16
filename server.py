@@ -22,6 +22,8 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
+from version import VERSION
+
 HERE = Path(__file__).resolve().parent
 FROZEN = getattr(sys, "frozen", False)  # running as the packaged bouse.exe
 STATIC = (Path(getattr(sys, "_MEIPASS", HERE)) if FROZEN else HERE) / "static"
@@ -422,6 +424,7 @@ async def connect_page(request: web.Request) -> web.Response:
         "__LOCAL__": f"http://{b.ip}:{b.port}",
         "__CODE__": b.code,
         "__CLOUD__": "1" if b.cloud_url else "",
+        "__VERSION__": VERSION,
     }.items():
         html = html.replace(k, v)
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})

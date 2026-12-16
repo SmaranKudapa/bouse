@@ -38,6 +38,7 @@
   @keyframes scan { 0%, 100% { transform: translateY(0); opacity: 0; } 10%, 90% { opacity: 1; } 50% { transform: translateY(calc(min(420px, 100vw - 48px) - 46px)); } }
   .qr svg { width: 100%; height: 100%; }
   .qr path { fill: #000; }
+  .ver { position: fixed; right: 20px; bottom: 16px; font-size: 13px; }
   .alt { padding-top: 20px; border-top: 6px solid var(--ink); font-size: 14px; }
   .alt code { color: var(--ink); font: 500 14px ui-monospace, "Cascadia Mono", Consolas, monospace; }
   body:not(.cloud-mode) .cloud, body.cloud-mode .local { display: none; }
@@ -51,6 +52,7 @@
   <p class="cloud">Scan with your iPhone camera and tap the link. Your phone becomes this laptop’s mouse. You only do this once.</p>
   <p class="local">Scan with your iPhone camera and tap the link. Your phone needs to be on the same Wi-Fi as this laptop.</p>
   <div class="qr">__QR__</div>
+  <p class="ver">bouse __VERSION__</p>
   <p class="alt">No internet? On the same Wi-Fi, open <code>__LOCAL__</code> in Safari and enter <code>__CODE__</code>.</p>
 </main>
 <script>

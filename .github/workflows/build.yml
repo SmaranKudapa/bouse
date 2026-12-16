@@ -24,6 +24,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pystray pillow pyinstaller
+      - name: Stamp the version
+        shell: bash
+        run: |
+          V="1.${{ github.run_number }}"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          printf 'VERSION = "%s"\nCOMMIT = "%s"\n' "$V" "${GITHUB_SHA::7}" > version.py
+          cat version.py
       - name: Build
         run: >
           pyinstaller --noconfirm --onefile --windowed --name bouse
@@ -43,17 +50,22 @@ jobs:
           Get-Content "$env:APPDATA\bouse\bouse.log" -ErrorAction SilentlyContinue
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           if (-not $ok) { throw "bouse.exe didn't start its server" }
+      - name: Write version.json (what the tray app checks for updates)
+        shell: bash
+        run: printf '{"version": "%s", "commit": "%s"}\n' "$VERSION" "${GITHUB_SHA::7}" > dist/version.json
       - uses: actions/upload-artifact@v4
         with:
           name: bouse-windows
-          path: dist/bouse.exe
+          path: |
+            dist/bouse.exe
+            dist/version.json
       - name: Publish as the latest release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest dist/bouse.exe \
-            --title "bouse for Windows" \
+          gh release create latest dist/bouse.exe dist/version.json \
+            --title "bouse $VERSION for Windows" \
             --notes "Download **bouse.exe**, double-click it, and scan the QR code with your phone. That's it." \
             --latest

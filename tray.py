@@ -13,6 +13,7 @@ import logging
 import os
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -104,7 +105,16 @@ def main() -> None:
     for noisy in ("aiohttp.access", "aioice", "aiortc"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
-    if already_running():  # double-clicked again: just show the QR code
+    import updates
+    from version import VERSION
+    just_updated = "--updated" in sys.argv
+    if just_updated:
+        updates.clean_up_after_update()
+        for _ in range(20):  # wait for the old version to let go of the port
+            if not already_running():
+                break
+            time.sleep(0.5)
+    elif already_running():  # double-clicked again: just show the QR code
         open_connect_page()
         return
 
@@ -119,7 +129,8 @@ def main() -> None:
         except Exception:
             logging.exception("bouse stopped")
 
-    threading.Thread(target=run, daemon=True).start()
+    server_thread = threading.Thread(target=run, daemon=True)
+    server_thread.start()
 
     first_run = not (server.DATA / ".bouse-started").exists()
     if first_run:
@@ -133,6 +144,73 @@ def main() -> None:
     import pystray
     from PIL import Image
 
+    # ---- updates ---------------------------------------------------------- #
+    upd = {"state": "dev" if VERSION == "dev" else "checking", "latest": None}
+
+    def status_text(_item=None) -> str:
+        return {
+            "dev": "Running from source",
+            "checking": "Checking for updates…",
+            "current": "Up to date",
+            "available": f"Update to {upd['latest']}",
+            "installing": f"Updating to {upd['latest']}…",
+            "error": "Couldn't check for updates (click to retry)",
+            "failed": "Update failed: click to download it yourself",
+        }[upd["state"]]
+
+    def refresh(icon) -> None:
+        icon.title = f"bouse {VERSION}" + (f" · update to {upd['latest']} available" if upd["state"] == "available" else "")
+        icon.update_menu()
+
+    def check(icon, notify: bool = False) -> None:
+        if VERSION == "dev":
+            return
+        upd["state"] = "checking"; refresh(icon)
+        try:
+            info = updates.latest()
+            upd["latest"] = info.get("version")
+            was = upd["state"]
+            upd["state"] = "available" if updates.is_newer(upd["latest"]) else "current"
+            if upd["state"] == "available" and notify:
+                try:
+                    icon.notify(f"bouse {upd['latest']} is available. Click the bouse icon to update.", "bouse")
+                except Exception:
+                    pass
+        except Exception as e:
+            logging.warning("Update check failed: %s", e)
+            upd["state"] = "error"
+        refresh(icon)
+
+    def checker(icon) -> None:
+        check(icon, notify=True)
+        while True:
+            time.sleep(6 * 3600)
+            check(icon, notify=True)
+
+    def on_status(icon, item) -> None:
+        if upd["state"] == "available":
+            if not updates.can_self_update():
+                webbrowser.open(updates.RELEASES_PAGE)
+                return
+            upd["state"] = "installing"; refresh(icon)
+            threading.Thread(target=install, args=(icon,), daemon=True).start()
+        elif upd["state"] == "error":
+            threading.Thread(target=check, args=(icon,), daemon=True).start()
+        elif upd["state"] == "failed":
+            webbrowser.open(updates.EXE_URL)
+
+    def install(icon) -> None:
+        try:
+            new_exe = updates.download_new_exe()
+            loop.call_soon_threadsafe(stop.set)   # free the port for the new version
+            server_thread.join(timeout=5)
+            updates.swap_and_restart(new_exe)
+            icon.stop()
+        except Exception:
+            logging.exception("Update failed")
+            upd["state"] = "failed"; refresh(icon)
+
+    # ---- menu ----------------------------------------------------------- #
     def toggle_autostart(icon, item) -> None:
         set_autostart(not autostart_enabled())
 
@@ -144,10 +222,17 @@ def main() -> None:
     menu = pystray.Menu(
         pystray.MenuItem("Connect a phone…", lambda i, _: open_connect_page(), default=True),
         pystray.Menu.SEPARATOR,
+        pystray.MenuItem(f"bouse {VERSION}", None, enabled=False),
+        pystray.MenuItem(status_text, on_status,
+                         enabled=lambda _: upd["state"] in ("available", "error", "failed")),
+        pystray.MenuItem("Check for updates", lambda i, _: threading.Thread(target=check, args=(i,), daemon=True).start(),
+                         visible=lambda _: VERSION != "dev"),
+        pystray.Menu.SEPARATOR,
         pystray.MenuItem("Start when I log in", toggle_autostart, checked=lambda _: autostart_enabled()),
         pystray.MenuItem("Quit bouse", quit_app),
     )
-    icon = pystray.Icon(APP_NAME, image, "bouse: your phone is a mouse", menu)
+    icon = pystray.Icon(APP_NAME, image, f"bouse {VERSION}", menu)
+
     def setup(icon) -> None:
         icon.visible = True
         if first_run:
@@ -155,6 +240,12 @@ def main() -> None:
                 icon.notify("bouse is running. Scan the QR code to connect your phone.", "bouse")
             except Exception:
                 pass
+        elif just_updated:
+            try:
+                icon.notify(f"Updated to bouse {VERSION}.", "bouse")
+            except Exception:
+                pass
+        threading.Thread(target=checker, args=(icon,), daemon=True).start()
 
     icon.run(setup=setup)
 
