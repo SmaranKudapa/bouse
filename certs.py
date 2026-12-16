@@ -58,7 +58,8 @@ def load_or_make_ca(folder: Path) -> tuple[x509.Certificate, ec.EllipticCurvePri
 
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([
-        x509.NameAttribute(NameOID.COMMON_NAME, f"bouse local CA ({socket.gethostname()})"),
+        # (certificate names are capped at 64 characters; computer names can be longer)
+        x509.NameAttribute(NameOID.COMMON_NAME, f"bouse local CA ({socket.gethostname().split('.')[0][:40]})"),
         x509.NameAttribute(NameOID.ORGANIZATION_NAME, "bouse"),
     ])
     pub = key.public_key()
