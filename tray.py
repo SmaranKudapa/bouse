@@ -1,5 +1,5 @@
 """
-bouse as a background app with a tray icon (what bouse.exe runs).
+bouse as a background app with a tray icon (what bouse.exe and bouse.app run).
 
 First launch: it turns on "Start when I log in" and opens a page showing the
 QR code. After that it just sits in the tray. Click the icon for the QR code
@@ -20,6 +20,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+import macos
 import server
 
 APP_NAME = "bouse"
@@ -105,7 +106,18 @@ def running_version() -> str | None:
 
 
 def other_bouse_processes() -> list[tuple[int, str]]:
-    """(pid, exe path) of other running bouse programs (Windows)."""
+    """(pid, exe path) of other running bouse programs."""
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, timeout=10).stdout
+        except Exception:
+            return []
+        found = []
+        for line in out.splitlines():
+            pid, _, path = line.strip().partition(" ")
+            if path.strip().endswith(".app/Contents/MacOS/bouse") and pid.isdigit() and int(pid) != os.getpid():
+                found.append((int(pid), path.strip()))
+        return found
     if sys.platform != "win32":
         return []
     ps = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'bouse*.exe' } | "
@@ -143,8 +155,14 @@ def take_over_from_older() -> list[str]:
         time.sleep(0.5)
     if already_running():  # older versions don't know /quit: close them directly
         for pid, _ in old:
-            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            else:
+                try:
+                    os.kill(pid, 15)
+                except OSError:
+                    pass
         for _ in range(20):
             if not already_running():
                 break
@@ -153,7 +171,10 @@ def take_over_from_older() -> list[str]:
 
 
 def remove_files_later(paths: list[str]) -> None:
-    """Delete old bouse exes once their processes have fully exited."""
+    """Delete old bouse exes once their processes have fully exited (Windows;
+    on a Mac the older copy is a whole app the user placed, so it stays)."""
+    if sys.platform != "win32":
+        return
     me = os.path.normcase(os.path.abspath(sys.executable))
     for p in paths:
         path = Path(p)
@@ -183,8 +204,9 @@ def main() -> None:
     import updates
     from version import VERSION
     just_updated = "--updated" in sys.argv
+    restarted = "--restarted" in sys.argv  # Mac: reopened itself after getting permission
     replaced: list[str] = []
-    if just_updated:
+    if just_updated or restarted:
         for _ in range(20):  # wait for the old version to let go of the port
             if not already_running():
                 break
@@ -252,6 +274,9 @@ def main() -> None:
         }[upd["state"]]
 
     def refresh(icon) -> None:
+        macos.on_main(lambda: _refresh(icon))
+
+    def _refresh(icon) -> None:
         icon.title = f"bouse {VERSION}" + (f" · update to {upd['latest']} available" if upd["state"] == "available" else "")
         icon.update_menu()
 
@@ -264,7 +289,8 @@ def main() -> None:
             upd["info"] = info
             upd["latest"] = info.get("version")
             was = upd["state"]
-            upd["state"] = "available" if updates.is_newer(upd["latest"]) else "current"
+            newer = updates.is_newer(upd["latest"]) and updates.asset_for_this_machine(info)
+            upd["state"] = "available" if newer else "current"
             if upd["state"] == "available" and notify:
                 try:
                     icon.notify(f"bouse {upd['latest']} is available. Click the bouse icon to update.", "bouse")
@@ -291,7 +317,7 @@ def main() -> None:
         elif upd["state"] == "error":
             threading.Thread(target=check, args=(icon,), daemon=True).start()
         elif upd["state"] == "failed":
-            webbrowser.open(updates.EXE_URL)
+            webbrowser.open(updates.EXE_URL if sys.platform == "win32" else updates.RELEASES_PAGE)
 
     def install(icon) -> None:
         def progress(frac: float) -> None:
@@ -304,7 +330,7 @@ def main() -> None:
             loop.call_soon_threadsafe(stop.set)                 # free the port for the new version
             server_thread.join(timeout=5)
             updates.launch(new_exe)
-            icon.stop()
+            macos.on_main(icon.stop)
         except Exception:
             logging.exception("Update failed")
             upd["state"] = "failed"; refresh(icon)
@@ -320,14 +346,55 @@ def main() -> None:
     def step_aside() -> None:  # a newer bouse is taking over
         loop.call_soon_threadsafe(stop.set)
         try:
-            icon.stop()
+            macos.on_main(icon.stop)
         except Exception:
             pass
     bouse.on_quit = step_aside
 
-    image = Image.open(server.STATIC / "icon-512.png").resize((64, 64))
+    # ---- Mac permissions ------------------------------------------------ #
+    mac = sys.platform == "darwin"
+    perm = {"control": macos.can_control(), "screen": macos.can_see_screen()}
+
+    def allow_control(icon, item) -> None:
+        macos.can_control(prompt=True)
+        macos.open_settings(macos.ACCESSIBILITY_PANE)
+
+    def allow_screen(icon, item) -> None:
+        macos.ask_screen(force=True)
+        macos.open_settings(macos.SCREEN_PANE)
+
+    def restart() -> None:
+        """macOS only applies a new permission fully to a fresh start."""
+        loop.call_soon_threadsafe(stop.set)
+        server_thread.join(timeout=5)
+        app = updates.app_bundle()
+        if app:
+            subprocess.Popen(["open", "-n", str(app), "--args", "--restarted"])
+        else:
+            subprocess.Popen(_launch_command() + ["--restarted"])
+        macos.on_main(icon.stop)
+
+    def watch_permissions(icon) -> None:
+        while True:
+            time.sleep(2)
+            now = {"control": macos.can_control(), "screen": macos.can_see_screen()}
+            if now != perm:
+                gained = [k for k in now if now[k] and not perm[k]]
+                perm.update(now)
+                refresh(icon)
+                if gained:
+                    logging.info("Permission granted (%s): restarting so it takes effect", ", ".join(gained))
+                    restart()
+                    return
+
+    if mac:
+        image = Image.open(server.STATIC / "menubar.png")
+    else:
+        image = Image.open(server.STATIC / "icon-512.png").resize((64, 64))
     menu = pystray.Menu(
         pystray.MenuItem("Connect a phone…", lambda i, _: open_connect_page(), default=True),
+        pystray.MenuItem("Allow bouse to control this Mac…", allow_control, visible=lambda _: mac and not perm["control"]),
+        pystray.MenuItem("Allow Live view to see the screen…", allow_screen, visible=lambda _: mac and not perm["screen"]),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(f"bouse {VERSION}", None, enabled=False),
         pystray.MenuItem(status_text, on_status,
@@ -339,6 +406,8 @@ def main() -> None:
         pystray.MenuItem("Quit bouse", quit_app),
     )
     icon = pystray.Icon(APP_NAME, image, f"bouse {VERSION}", menu)
+    if mac:
+        macos.use_template_icon(icon, server.STATIC / "menubar.png")
 
     def setup(icon) -> None:
         icon.visible = True
@@ -353,6 +422,10 @@ def main() -> None:
             except Exception:
                 pass
         threading.Thread(target=checker, args=(icon,), daemon=True).start()
+        if mac:
+            if not perm["control"]:
+                macos.can_control(prompt=True)  # macOS's "bouse would like to control this computer" dialog
+            threading.Thread(target=watch_permissions, args=(icon,), daemon=True).start()
 
     icon.run(setup=setup)
 

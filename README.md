@@ -13,11 +13,23 @@ No app to install on your phone. No Bluetooth. No account.</p>
 
 ## Three steps. That's it.
 
-1. **[Download bouse](https://github.com/SmaranKudapa/bouse/releases/latest)** (the `bouse-<version>.exe` file) and double-click it.
+1. **[Download bouse](https://github.com/SmaranKudapa/bouse/releases/latest)** and open it.
+   - **Windows:** `bouse-<version>.exe`. Double-click it.
+   - **Mac:** `bouse-<version>-mac.dmg` (Apple silicon, M1 and newer) or `bouse-<version>-mac-intel.dmg` (older Intel Macs). Drag bouse into Applications and open it.
 2. **Scan the QR code** that pops up with your phone's camera.
 3. **Your phone is a mouse.** And a remote. And a trackpad. And a window to your screen.
 
-bouse then lives in your system tray and starts when you log in, so next time you just open it on your phone. When there's a new version, the tray menu says so, and one click updates it. Add it to your Home Screen and it opens like an app.
+bouse then lives in your system tray (the menu bar on a Mac) and starts when you log in, so next time you just open it on your phone. When there's a new version, the tray menu says so, and one click updates it. Add it to your Home Screen and it opens like an app.
+
+### First time on a Mac
+
+bouse isn't signed with a paid Apple developer certificate yet, so macOS asks a few things the first time:
+
+1. **"Apple could not verify bouse…"** Click **Done**, then open **System Settings › Privacy & Security**, scroll down and click **Open Anyway**.
+2. **Accessibility.** This lets bouse move the pointer and type. macOS asks right away; switch bouse on in the list it opens.
+3. **Screen Recording.** This lets **Live view** show your windows. macOS asks the first time you open Live view.
+
+If you skip one, the bouse menu shows a button to allow it later. bouse restarts itself once you switch a permission on, so it takes effect straight away.
 
 ---
 
@@ -100,8 +112,10 @@ python server.py --dry-run -v  # print input instead of moving the mouse
 | `server.py` | Runs on the laptop and moves the real cursor (pynput) |
 | `cloud.py` | The direct phone-to-laptop connection (WebRTC) for the web version |
 | `certs.py` | A tiny local certificate authority for the offline HTTPS mode |
-| `tray.py` | The tray app that `bouse.exe` runs |
-| `.github/workflows/build.yml` | Builds `bouse.exe` and publishes it as the latest release on every push |
+| `tray.py` | The tray / menu-bar app that `bouse.exe` and `bouse.app` run |
+| `macos.py` | Mac permissions (Accessibility, Screen Recording) and the menu-bar icon |
+| `updates.py` | Checks for a new version and installs it |
+| `.github/workflows/build.yml` | Builds `bouse.exe` and `bouse.app` (Apple silicon and Intel) and publishes them as the latest release on every push |
 | `vercel.json` | Hosts `static/` as the web version |
 
 ## Security
@@ -109,4 +123,4 @@ python server.py --dry-run -v  # print input instead of moving the mouse
 - Your phone pairs by scanning the QR code, which holds a random 256-bit key. Without that key, nobody can connect to your laptop through the web version.
 - The local address uses a 4-digit code, with a one-minute lockout after five wrong tries.
 - The offline certificate authority can only vouch for private network addresses (192.168.x.x, 10.x.x.x, …) and `.local` names, so it can't be used to fake real websites.
-- **Anyone with your QR code can control your mouse.** Don't post it. If it leaks, run `python server.py --new-key`, or delete `%APPDATA%\bouse\.bouse-cloud-key` and restart bouse.
+- **Anyone with your QR code can control your mouse.** Don't post it. If it leaks, run `python server.py --new-key`, or delete `.bouse-cloud-key` from bouse's folder (`%APPDATA%\bouse` on Windows, `~/Library/Application Support/bouse` on a Mac) and restart bouse.

@@ -27,7 +27,10 @@ from version import VERSION
 HERE = Path(__file__).resolve().parent
 FROZEN = getattr(sys, "frozen", False)  # running as the packaged bouse.exe
 STATIC = (Path(getattr(sys, "_MEIPASS", HERE)) if FROZEN else HERE) / "static"
-if FROZEN:
+if FROZEN and sys.platform == "darwin":
+    DATA = Path.home() / "Library" / "Application Support" / "bouse"
+    DATA.mkdir(parents=True, exist_ok=True)
+elif FROZEN:
     DATA = Path(os.environ.get("APPDATA") or Path.home()) / "bouse"
     DATA.mkdir(parents=True, exist_ok=True)
 else:
@@ -177,9 +180,9 @@ class Controller:
         self._sx = self._sy = 0.0  # remainder of scrolling
         self._z = 0.0  # remainder of zooming
         self.held: set[str] = set()
-        # Windows accepts fractional wheel notches (smooth scrolling); pynput's
-        # macOS and Linux backends only take whole steps.
-        self._scroll_q = 0.1 if sys.platform == "win32" else 1.0
+        # Windows and macOS (pixel scrolling) take fractions of a wheel notch,
+        # which makes scrolling smooth; Linux only takes whole steps.
+        self._scroll_q = 0.1 if sys.platform in ("win32", "darwin") else 1.0
 
         if dry_run:
             return
@@ -326,8 +329,18 @@ class Controller:
             return
         if self.dry:
             log.debug("scroll %+.1f %+.1f", ox, oy)
+        elif sys.platform == "darwin":
+            self._mac_scroll(ox, oy)
         else:
             self.mouse.scroll(ox, oy)
+
+    MAC_NOTCH_PX = 48  # one wheel notch, in pixels (pynput's own Mac scroll is only 10)
+
+    def _mac_scroll(self, dx: float, dy: float) -> None:
+        import Quartz
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateScrollWheelEvent(
+            None, Quartz.kCGScrollEventUnitPixel, 2,
+            int(round(dy * self.MAC_NOTCH_PX)), int(round(dx * self.MAC_NOTCH_PX))))
 
     def zoom(self, steps: float) -> None:
         """Positive zooms in. Ctrl + wheel on Windows/Linux, Cmd +/- on macOS."""

@@ -1,4 +1,4 @@
-name: Build bouse.exe
+name: Build bouse (Windows + Mac)
 
 on:
   push:
@@ -57,25 +57,170 @@ jobs:
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           if (-not $ok) { throw "bouse.exe didn't start its server" }
           if (Select-String -Path "$env:APPDATA\bouse\bouse.log" -Pattern "is off" -Quiet) { throw "a feature failed to load inside bouse.exe (see the log above)" }
-      - name: Write version.json (what the tray app checks for updates)
+      - name: Name the download with its version
         shell: bash
-        run: |
-          cp dist/bouse.exe "dist/bouse-$VERSION.exe"
-          printf '{"version": "%s", "file": "bouse-%s.exe", "commit": "%s"}\n' "$VERSION" "$VERSION" "${GITHUB_SHA::7}" > dist/version.json
-          cat dist/version.json
+        run: cp dist/bouse.exe "dist/bouse-$VERSION.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: bouse-windows
           path: |
             dist/bouse-*.exe
-            dist/version.json
+            dist/bouse.exe
+
+  mac:
+    # Apple silicon and Intel Macs each get their own app. If a Mac build
+    # breaks, Windows still ships.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            arch: arm64
+            suffix: mac
+          - runner: macos-15-intel
+            arch: x86_64
+            suffix: mac-intel
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pystray pillow pyinstaller
+          python -c "import platform; print('building for', platform.machine(), platform.mac_ver()[0])"
+      - name: Stamp the version
+        run: |
+          V="1.${{ github.run_number }}"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "DMG=bouse-$V-${{ matrix.suffix }}.dmg" >> "$GITHUB_ENV"
+          printf 'VERSION = "%s"\nCOMMIT = "%s"\n' "$V" "${GITHUB_SHA::7}" > version.py
+          cat version.py
+      - name: Try the Mac controls from a background thread (like the app does)
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import threading, server, macos
+          c = server.Controller()
+          print("screen", c.screen_size(), "control allowed:", macos.can_control(), "screen allowed:", macos.can_see_screen())
+          def go():
+              for msg in ({"t": "m", "x": 30, "y": 20}, {"t": "s", "x": 0, "y": 0.5}, {"t": "k", "v": "cmd"}, {"t": "txt", "v": "a"}, {"t": "z", "v": 1}):
+                  server.handle(c, msg)
+              print("ok from a background thread")
+          t = threading.Thread(target=go); t.start(); t.join()
+          PY
+      - name: Build bouse.app
+        run: >
+          pyinstaller --noconfirm --windowed --name bouse
+          --icon static/icon-mac.png
+          --osx-bundle-identifier com.bouse.app
+          --add-data "static:static"
+          --hidden-import pystray._darwin --hidden-import HIServices --hidden-import PyObjCTools.AppHelper
+          --collect-all aiortc --collect-all aioice --collect-all av
+          --collect-submodules pynput --collect-submodules mss --hidden-import numpy
+          tray.py
+      - name: Menu-bar app, version, and signature
+        run: |
+          P=dist/bouse.app/Contents/Info.plist
+          plutil -replace LSUIElement -bool true "$P"
+          plutil -replace CFBundleShortVersionString -string "$VERSION" "$P"
+          plutil -replace CFBundleVersion -string "$VERSION" "$P"
+          plutil -replace LSApplicationCategoryType -string public.app-category.utilities "$P"
+          # A fixed requirement, so macOS can keep bouse's permissions across updates.
+          codesign --force --deep --sign - -r='designated => identifier "com.bouse.app"' dist/bouse.app \
+            || codesign --force --deep --sign - dist/bouse.app
+          codesign --verify --deep --strict dist/bouse.app
+          codesign -d -r- dist/bouse.app
+          du -sh dist/bouse.app
+      - name: Smoke test (the app starts its server and every feature loads)
+        run: |
+          dist/bouse.app/Contents/MacOS/bouse > /tmp/bouse-out.txt 2>&1 &
+          PID=$!
+          ok=0
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8765/connect > /dev/null && { ok=1; break; }; sleep 1; done
+          sleep 3
+          LOG="$HOME/Library/Application Support/bouse/bouse.log"
+          cat "$LOG" /tmp/bouse-out.txt || true
+          kill $PID || true; sleep 3
+          [ "$ok" = 1 ] || { echo "bouse.app didn't start its server"; exit 1; }
+          if grep -q "is off" "$LOG"; then echo "a feature failed to load inside bouse.app"; exit 1; fi
+      - name: Make the .dmg (bouse + a shortcut to Applications)
+        run: |
+          mkdir dmg
+          ditto dist/bouse.app dmg/bouse.app
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname bouse -srcfolder dmg -ov -format UDZO "dist/$DMG"
+          ls -la dist/*.dmg
+      - name: Test the updater (swap an older bouse.app for this one)
+        run: |
+          mkdir -p /tmp/upd/Applications
+          ditto dist/bouse.app /tmp/upd/Applications/bouse.app
+          plutil -replace CFBundleShortVersionString -string 0.1 /tmp/upd/Applications/bouse.app/Contents/Info.plist
+          python - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          import updates
+          updates.app_bundle = lambda: Path("/tmp/upd/Applications/bouse.app")
+          updates._fetch = lambda name, dest, progress=None: shutil.copy("dist/" + name, dest)
+          info = {"version": os.environ["VERSION"], "mac": {"${{ matrix.arch }}": os.environ["DMG"]}}
+          new = updates.download(info)
+          print("unpacked", new)
+          updates.launch(new)
+          PY
+          ok=0
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8765/connect > /dev/null && { ok=1; break; }; sleep 1; done
+          ls -la /tmp/upd/Applications
+          GOT=$(plutil -extract CFBundleShortVersionString raw /tmp/upd/Applications/bouse.app/Contents/Info.plist)
+          echo "installed version: $GOT"
+          pkill -f "/tmp/upd/Applications/bouse.app/Contents/MacOS/bouse" || true
+          [ "$GOT" = "$VERSION" ] || { echo "the app wasn't replaced"; exit 1; }
+          [ "$(ls -A /tmp/upd/Applications)" = "bouse.app" ] || { echo "leftovers after updating"; exit 1; }
+          [ "$ok" = 1 ] || { echo "the updated app didn't start"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bouse-mac-${{ matrix.arch }}
+          path: dist/bouse-*.dmg
+
+  release:
+    needs: [windows, mac]
+    if: always() && needs.windows.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bouse-*
+          merge-multiple: true
+          path: dist
+      - name: Write version.json (what the app checks for updates)
+        run: |
+          V="1.${{ github.run_number }}"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          ls -la dist
+          python3 - "$V" "${GITHUB_SHA::7}" <<'PY'
+          import json, os, sys
+          v, commit = sys.argv[1], sys.argv[2]
+          info = {"version": v, "file": f"bouse-{v}.exe", "commit": commit, "mac": {}}
+          for arch, suffix in (("arm64", "mac"), ("x86_64", "mac-intel")):
+              name = f"bouse-{v}-{suffix}.dmg"
+              if os.path.exists(f"dist/{name}"):
+                  info["mac"][arch] = name
+          json.dump(info, open("dist/version.json", "w"))
+          print(json.dumps(info, indent=1))
+          PY
       - name: Publish as the latest release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest "dist/bouse-$VERSION.exe" dist/version.json dist/bouse.exe \
-            --title "bouse $VERSION for Windows" \
-            --notes "Download **bouse-$VERSION.exe**, double-click it, and scan the QR code with your phone. That's it. Already have bouse? Click its tray icon and choose **Update**. (bouse.exe is the same program, kept for older copies' updater.)" \
+          gh release create latest dist/bouse-*.exe dist/bouse.exe dist/version.json $(ls dist/*.dmg 2>/dev/null) \
+            --title "bouse $VERSION" \
+            --notes "**Windows:** download **bouse-$VERSION.exe** and double-click it.
+
+          **Mac:** download **bouse-$VERSION-mac.dmg** (Apple silicon: M1 and newer) or **bouse-$VERSION-mac-intel.dmg** (older Intel Macs), open it and drag bouse into Applications. The first time, macOS will say it can't check bouse for malware: click Done, then go to System Settings › Privacy & Security and click **Open Anyway**.
+
+          Then scan the QR code with your phone. Already have bouse? Click its icon and choose **Update**. (bouse.exe is the Windows app again, kept for older copies' updater.)" \
             --latest

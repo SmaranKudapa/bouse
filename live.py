@@ -15,6 +15,7 @@ import asyncio
 import fractions
 import io
 import logging
+import sys
 import threading
 import time
 
@@ -50,6 +51,9 @@ class Screen:
         self.ctl = ctl
 
     def grab(self, max_width: int = MAX_WIDTH) -> Image.Image:
+        if sys.platform == "darwin":  # macOS needs Screen Recording permission to show windows
+            import macos
+            macos.ask_screen()
         sct = _grabber()
         mon = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
         raw = sct.grab(mon)
