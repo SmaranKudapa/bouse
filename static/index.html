@@ -862,13 +862,16 @@
     releaseAll();
     if (thisLink.rejected || document.body.classList.contains("pairing")) return;
     setDot("off"); statusText.textContent = "Not connected";
-    const sub = why || (CLOUD ? "Make sure bouse is running on your laptop and it’s online."
-                              : "Make sure bouse is running and you’re on the same Wi-Fi.");
+    // why: a string, or { title, sub } saying which step failed.
+    const title = (why && why.title) || "Can’t reach your laptop";
+    const sub = (why && why.sub) || (typeof why === "string" && why) ||
+      (CLOUD ? "Make sure bouse is running on your laptop and it’s online."
+             : "Make sure bouse is running and you’re on the same Wi-Fi.");
     if (everConnected && !why) {
       veil(true, "Reconnecting…");
       clearTimeout(veilTimer);
-      veilTimer = setTimeout(() => veil(true, "Can’t reach your laptop", sub), 6000);
-    } else veil(true, "Can’t reach your laptop", sub);
+      veilTimer = setTimeout(() => veil(true, title, sub), 6000);
+    } else veil(true, title, sub);
     retry = Math.min(retry + 1, 6);
     // The web version goes through a shared relay, so it backs off harder.
     const waits = CLOUD ? [0, 1000, 3000, 6000, 12000, 20000, 30000] : [0, 300, 700, 1200, 2000, 3000, 4000];
@@ -920,6 +923,13 @@
     return "bouse-" + [...h].map((x) => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
   }
 
+  // What went wrong, step by step (shown on the "can't reach" screen).
+  const WHY = {
+    relay: { title: "Your phone is offline", sub: "bouse couldn’t reach the internet from your phone. Check Wi-Fi or data." },
+    silent: { title: "Your laptop didn’t answer", sub: "Make sure bouse is running on your laptop (look for its icon by the clock), and the laptop is awake and online." },
+    blocked: { title: "This network is blocking bouse", sub: "Your phone and laptop found each other, but the network won’t let them connect directly. Put both on the same Wi-Fi, or connect your laptop to your phone’s hotspot." },
+  };
+
   async function connectCloud() {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] });
     const ctl = new AbortController();
@@ -930,6 +940,7 @@
       close: () => { done = true; ctl.abort(); try { ch && ch.close(); } catch {} pc.close(); },
     };
     link = l;
+    let stage = "setup";
     const fail = (why) => { if (done) return; done = true; ctl.abort(); pc.close(); onLinkClosed(l, why); };
     try {
       const raw = unb64u(store.get("key", ""));
@@ -951,7 +962,11 @@
       } catch {}
       pc.ontrack = (e) => { liveVideo.srcObject = e.streams[0] || new MediaStream([e.track]); };
       ch.onclose = () => fail();
-      pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) fail(); };
+      let answeredOnce = false;
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "failed" && answeredOnce && !authed) return fail(WHY.blocked);
+        if (["failed", "closed"].includes(pc.connectionState)) fail();
+      };
 
       await pc.setLocalDescription(await pc.createOffer());
       await new Promise((res) => { // wait for candidates (no trickle: one message each way)
@@ -962,10 +977,13 @@
       const sid = b64u(crypto.getRandomValues(new Uint8Array(9)));
       const since = Math.floor(Date.now() / 1000) - 2;
       const body = JSON.stringify({ from: "phone", data: await seal(ck, { type: "offer", sid, sdp: pc.localDescription.sdp, ts: Date.now() / 1000 }) });
-      const posted = await fetch(`${RELAY}/${topic}`, { method: "POST", body, signal: ctl.signal });
-      if (!posted.ok) throw new Error("relay " + posted.status);
+      let posted;
+      try { posted = await fetch(`${RELAY}/${topic}`, { method: "POST", body, signal: ctl.signal }); }
+      catch (e) { return fail(WHY.relay); }
+      if (!posted.ok) return fail(WHY.relay);
 
       // Listen for the laptop's answer (one streaming request, no polling).
+      stage = "listen";
       const timer = setTimeout(() => ctl.abort(), 12000);
       const res = await fetch(`${RELAY}/${topic}/json?since=${since}`, { signal: ctl.signal });
       const reader = res.body.getReader(), dec = new TextDecoder();
@@ -992,11 +1010,13 @@
       }
       clearTimeout(timer);
       try { reader.cancel(); } catch {}
-      if (!answered) return fail();
-      // The laptop sends {"t":"auth","ok":true} once the channel opens.
-      setTimeout(() => { if (!authed && link === l) fail(); }, 10000);
+      if (!answered) return fail(WHY.silent);
+      answeredOnce = true;
+      // The laptop sends {"t":"auth","ok":true} once the channel opens. An
+      // answer but no channel means the direct connection was blocked.
+      setTimeout(() => { if (!authed && link === l) fail(WHY.blocked); }, 10000);
     } catch (e) {
-      fail();
+      fail(stage === "listen" ? WHY.silent : undefined); // the 12 s wait ran out
     }
   }
 

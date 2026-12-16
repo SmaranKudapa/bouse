@@ -160,6 +160,8 @@ class CloudAgent:
 
         pc = RTCPeerConnection(RTCConfiguration(iceServers=[RTCIceServer(urls=STUN)]))
         self.peers.add(pc)
+        opened = False
+        log.info("Phone is connecting…")
         live_wanted = asyncio.Event()  # set while the phone has live view open
 
         # Two channels from the phone: "bouse" (reliable: clicks, keys) and
@@ -167,7 +169,9 @@ class CloudAgent:
         # update is worse than a missing one).
         @pc.on("datachannel")
         def on_channel(channel) -> None:
+            nonlocal opened
             if channel.label == "bouse":
+                opened = True
                 log.info("Phone connected (cloud)")
                 channel.send(json.dumps({"t": "auth", "ok": True, "host": socket.gethostname(), "os": sys.platform,
                                          "live": bool(self.screen and "m=video" in offer_sdp)}))
@@ -199,7 +203,10 @@ class CloudAgent:
         @pc.on("connectionstatechange")
         async def on_state() -> None:
             if pc.connectionState in ("failed", "closed"):
-                if pc in self.peers:
+                if pc in self.peers and not opened:
+                    log.info("Phone couldn't connect: this network blocks a direct connection "
+                             "(same Wi-Fi or a phone hotspot fixes it)")
+                elif pc in self.peers:
                     log.info("Phone disconnected (cloud)")
                 self.peers.discard(pc)
                 self.ctl.release_all()
@@ -212,6 +219,12 @@ class CloudAgent:
                 pc.addTrack(live.make_track(self.screen, live_wanted))
             await pc.setLocalDescription(await pc.createAnswer())  # gathers all candidates
             await self._post({"type": "answer", "sid": sid, "sdp": pc.localDescription.sdp, "ts": time.time()})
+            await asyncio.sleep(20)
+            if not opened and pc in self.peers:  # answered, but nothing got through
+                log.info("Phone couldn't connect: this network blocks a direct connection "
+                         "(same Wi-Fi or a phone hotspot fixes it)")
+                self.peers.discard(pc)
+                await pc.close()
         except Exception:
             log.exception("Couldn't answer the phone")
             self.peers.discard(pc)
