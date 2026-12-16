@@ -1,12 +1,9 @@
 <p align="center">
-  <img src="static/icon-512.png" width="112" alt="bouse icon: a B shaped like a mouse">
+  <img src="docs/hero.png" alt="bouse: a phone lying on a desk next to a laptop, moving its pointer">
 </p>
 
-<h1 align="center">bouse</h1>
-
-<p align="center"><b>Turn your phone into a mouse with one QR code.</b></p>
-
-<p align="center">No app to install on your phone. No Bluetooth. No account.</p>
+<p align="center"><b>Turn your phone into a mouse with one QR code.</b><br>
+No app to install on your phone. No Bluetooth. No account.</p>
 
 ---
 
@@ -14,22 +11,38 @@
 
 1. **[Download bouse.exe](https://github.com/SmaranKudapa/bouse/releases/latest/download/bouse.exe)** and double-click it.
 2. **Scan the QR code** that pops up with your phone's camera.
-3. **Your phone is a mouse.**
+3. **Your phone is a mouse.** And a remote. And a trackpad.
 
-bouse then lives in your system tray and starts when you log in, so next time you just open the page on your phone. Add it to your Home Screen and it opens like an app.
+bouse then lives in your system tray and starts when you log in, so next time you just open it on your phone. Add it to your Home Screen and it opens like an app.
 
-## What your phone becomes
+---
 
-The whole screen is a mouse, drawn as three white boxes: **left and right buttons** on top with a **scroll wheel** between them, and the **palm** below. Tap the gear in the corner for everything else.
+## Desk: slide it like a real mouse
 
-| | |
-|---|---|
-| **Touch** | Slide on the palm like a trackpad. Tap to click, two fingers to scroll, pinch to zoom. |
-| **Air** | Point your phone at the screen and the cursor follows, using the gyroscope. |
-| **Desk** | Lay the phone flat and slide it around like a real mouse. |
-| **Keyboard** | A built-in keyboard that types on your laptop, with ctrl, alt and cmd/win shortcuts. |
-| **Side wheel** | An optional tall scroll wheel down the edge of the screen. |
-| **Light / dark** | White boxes on black bars, or the inverse. Light by default. |
+<img src="docs/desk.png" alt="A phone lying flat on a desk, sliding to the right, with arrows showing it moving left, right, forward and back">
+
+Lay your phone flat and move it around. Left, right, forward and back all move the pointer, with no touching needed. Tap the two top boxes to click and drag the wheel to scroll, just like a real mouse. It even works if your case or camera bump makes the phone sit at a tilt.
+
+## Air: it's a remote, too
+
+<img src="docs/air.png" alt="A phone pointed at a big screen showing a slide, with a dotted line from the phone to the pointer">
+
+Point your phone at the screen and the pointer follows. **Present slides from across the room, or control a laptop plugged into your TV from the couch.** Hold your thumb on the palm to aim and lift it to stop. **Recenter** snaps the pointer back to the middle of the screen, and **Steadiness** filters out hand shake.
+
+## Touch: or just use it as a trackpad
+
+<img src="docs/touch.png" alt="A phone used as a trackpad, moving the pointer on a laptop">
+
+Slide to move, tap to click, two fingers to scroll, pinch to zoom.
+
+## Everything else
+
+<img src="docs/screens.png" alt="Four bouse screens: desk mode, air mode with the recenter button, the built-in keyboard, and settings with the response-time meter">
+
+- **A real keyboard** that types on your laptop, with ctrl, alt and win/⌘ shortcuts, and esc, tab, del and the arrow keys. It's the button in the top-left corner.
+- **A live response-time meter** in Settings, so you can see how fast your connection is.
+- **One sensitivity slider** for every mode, plus scroll speed, scroll direction and an optional side scroll wheel.
+- **Light or dark.** The look is white boxes on black bars, or the reverse.
 
 ## How it works
 

@@ -481,9 +481,9 @@
   <div id="status-text" role="status" aria-live="polite">Connecting…</div>
   <div class="seg" role="group" aria-label="How to move the pointer">
     <span class="pill" aria-hidden="true"></span>
-    <button id="mode-touch" aria-pressed="true">Touch</button>
+    <button id="mode-desk" aria-pressed="true">Desk</button>
     <button id="mode-air" aria-pressed="false">Air</button>
-    <button id="mode-desk" aria-pressed="false">Desk</button>
+    <button id="mode-touch" aria-pressed="false">Touch</button>
   </div>
   <div class="tools">
     <button class="tool" id="settings-btn">
@@ -937,7 +937,7 @@
     } catch { return false; } finally { clearTimeout(timer); }
   }
   function goSecure(m) {
-    const p = new URLSearchParams({ code: store.get("code", ""), cfg: JSON.stringify(cfg), mode: m || store.get("mode", "touch") });
+    const p = new URLSearchParams({ code: store.get("code", ""), cfg: JSON.stringify(cfg), mode: m || store.get("mode", "desk") });
     location.href = `https://${location.hostname}:${HTTPS_PORT}/#${p}`;
   }
 
@@ -987,7 +987,7 @@
   const held = new Set(); // mouse buttons held down
 
   // ------------------------------------------------------------------ modes
-  let mode = store.get("mode", "touch");
+  let mode = store.get("mode", "desk"); // first visit: desk mode
   if (mode !== "touch" && !SECURE) mode = "touch";
   const MOTION = () => mode === "air" || mode === "desk";
   const hint = $("#hint");
@@ -1019,7 +1019,7 @@
   function setMode(m) {
     if (m !== "touch" && !SECURE) { setDrawer(false); openSetup(); return; }
     mode = m; store.set("mode", m);
-    ["touch", "air", "desk"].forEach((k, i) => {
+    ["desk", "air", "touch"].forEach((k, i) => {
       $("#mode-" + k).setAttribute("aria-pressed", String(m === k));
       document.body.classList.toggle(k, m === k);
       if (m === k) $(".seg .pill").style.transform = `translateX(${i * 100}%)`;
@@ -1029,7 +1029,7 @@
     if (MOTION()) ensureMotion(); // inside the tap, so iOS can show its prompt
     updateAiming(); updateHint();
   }
-  for (const k of ["touch", "air", "desk"]) $("#mode-" + k).addEventListener("click", () => setMode(k));
+  for (const k of ["desk", "air", "touch"]) $("#mode-" + k).addEventListener("click", () => setMode(k));
 
   // ------------------------------------------------------------------ motion sensors
   async function ensureMotion() {
