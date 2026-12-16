@@ -43,7 +43,7 @@ Slide to move, tap to click, two fingers to scroll, pinch to zoom.
 
 <img src="docs/live.png" alt="A phone held sideways showing the laptop's screen live, with a tap on a chart">
 
-Open **Live view** from the gear and your laptop's screen streams to your phone, live. **Tap anywhere on it to click right there**, slide to point, hold to right-click, two fingers to scroll, and pinch to zoom in on small text. The keyboard works on top of it, and you can turn your phone sideways for a bigger picture. It's a remote desktop in your pocket.
+Open **Live view** from the gear and your laptop’s screen streams to your phone, live. **Tap anywhere on it to click right there**, or use the **joystick and mini mouse** (left click, scroll wheel, right click) along the bottom, slide to point, hold to right-click, two fingers to scroll, and pinch to zoom in on small text. The keyboard works on top of it, and you can turn your phone sideways for a bigger picture. It's a remote desktop in your pocket.
 
 ## Everything else
 

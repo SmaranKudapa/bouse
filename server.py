@@ -168,6 +168,7 @@ class Controller:
     KEYS = (
         "backspace", "enter", "tab", "esc", "space", "delete",
         "left", "right", "up", "down", "home", "end", "page_up", "page_down",
+        "cmd",  # the Windows key (Command on a Mac) on its own: opens Start
     )
 
     def __init__(self, dry_run: bool = False) -> None:
