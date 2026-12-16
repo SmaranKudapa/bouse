@@ -3,7 +3,7 @@
   <g transform="translate(92 94) scale(.9) translate(-80 -92)">
 
     <!-- the ears: a letter B turned on its side, floating above the head -->
-    <g transform="translate(95 38) rotate(-80) scale(.5) translate(-95.5 -92)">
+    <g transform="translate(103 51) rotate(-28) scale(.5) translate(-95.5 -92)">
       <path fill="#000" fill-rule="evenodd" d="
         M 72 38 H 104 C 124 38 135 50 135 66 C 135 77 129 85 120 89
         C 133 93 141 103 141 116 C 141 133 128 146 106 146 H 72
