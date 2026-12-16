@@ -2,3 +2,4 @@ aiohttp>=3.9
 pynput>=1.7
 qrcode>=7.4
 cryptography>=42
+aiortc>=1.9

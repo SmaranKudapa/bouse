@@ -1,0 +1,55 @@
+name: Build bouse.exe
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pystray pillow pyinstaller
+      - name: Build
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name bouse
+          --icon static/bouse.ico
+          --add-data "static;static"
+          --hidden-import pystray._win32
+          --collect-all aiortc --collect-all aioice --collect-all av
+          --collect-submodules pynput
+          tray.py
+      - name: Smoke test (imports load inside the exe's bundle)
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\bouse.exe -PassThru
+          Start-Sleep -Seconds 12
+          $ok = $false
+          try { $r = Invoke-WebRequest http://127.0.0.1:8765/connect -UseBasicParsing -TimeoutSec 5; $ok = $r.StatusCode -eq 200 } catch {}
+          Get-Content "$env:APPDATA\bouse\bouse.log" -ErrorAction SilentlyContinue
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "bouse.exe didn't start its server" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bouse-windows
+          path: dist/bouse.exe
+      - name: Publish as the latest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest dist/bouse.exe \
+            --title "bouse for Windows" \
+            --notes "Download **bouse.exe**, double-click it, and scan the QR code with your phone. That's it." \
+            --latest

@@ -1,103 +1,88 @@
-# bouse
+<p align="center">
+  <img src="static/icon-512.png" width="112" alt="bouse icon: a B shaped like a mouse">
+</p>
 
-Use your phone as a trackpad for your laptop, over Wi-Fi. No Bluetooth and no app to install: the phone just opens a webpage in Safari.
+<h1 align="center">bouse</h1>
 
-A small Python server runs on the laptop. It serves the trackpad page and listens on a WebSocket, and it moves the real cursor with [pynput](https://github.com/moses-palmer/pynput).
+<p align="center"><b>Turn your phone into a mouse with one QR code.</b></p>
 
-## Setup
+<p align="center">No app to install on your phone. No Bluetooth. No account.</p>
 
-You need Python 3.9 or newer on the laptop.
+---
+
+## Three steps. That's it.
+
+1. **[Download bouse.exe](https://github.com/SmaranKudapa/bouse/releases/latest/download/bouse.exe)** and double-click it.
+2. **Scan the QR code** that pops up with your phone's camera.
+3. **Your phone is a mouse.**
+
+bouse then lives in your system tray and starts when you log in, so next time you just open the page on your phone. Add it to your Home Screen and it opens like an app.
+
+## What your phone becomes
+
+The whole screen is a mouse, seen from above: **left and right buttons** at the top, a **scroll wheel** between them, and a **palm** below. Tap the gear in the corner for everything else.
+
+| | |
+|---|---|
+| **Touch** | Slide on the palm like a trackpad. Tap to click, two fingers to scroll, pinch to zoom. |
+| **Air** | Point your phone at the screen and the cursor follows, using the gyroscope. |
+| **Desk** | Lay the phone flat and slide it around like a real mouse. |
+| **Keyboard** | A built-in keyboard that types on your laptop, with ctrl, alt and cmd/win shortcuts. |
+| **Side wheel** | An optional tall scroll wheel down the edge of the screen. |
+
+## How it works
+
+The phone page lives on the web, so it's always secure (HTTPS), which is what lets Safari share the motion sensors. When you scan the QR code, your phone and laptop connect **directly to each other** over your Wi-Fi using WebRTC.
+
+To set that connection up, the two sides swap one short "hello" message through [ntfy.sh](https://ntfy.sh), a free public relay. That message is encrypted with a key that only exists in your QR code, so the relay only ever sees scrambled text. After that, every tap and movement goes straight from your phone to your laptop, never through a server.
+
+Everything is black and white, animated, and set in [Instrument Sans](https://github.com/Instrument/instrument-sans).
+
+## Good to know
+
+- **Windows may warn you** the first time ("Windows protected your PC"), because bouse isn't code-signed. Click **More info → Run anyway**.
+- **Allow it through the firewall** when Windows asks, on private networks, so your phone can reach it.
+- **Desk mode** works out movement from the accelerometer, so it's rougher than a real mouse. Short, deliberate slides work best.
+- **Campus or hotel Wi-Fi** sometimes blocks devices from talking to each other. If your phone can't connect, turn on your phone's hotspot and connect your laptop to it.
+- **Lost the QR code?** Click the bouse icon in your tray and choose **Connect a phone…**.
+
+---
+
+## Run it from source (Mac, Linux, or Windows)
 
 ```bash
 git clone https://github.com/SmaranKudapa/bouse
 cd bouse
-python -m venv .venv
-# Windows:      .venv\Scripts\activate
-# macOS/Linux:  source .venv/bin/activate
 pip install -r requirements.txt
 python server.py
 ```
 
-The terminal prints an address, a 4-digit pairing code and a QR code:
+On Windows you can also just double-click `start.bat`. On a Mac, give your terminal **Accessibility** permission (System Settings → Privacy & Security) so it can move the cursor. To run it in the tray instead, `pip install pystray pillow` and run `python tray.py`.
+
+`server.py` prints the QR code right in the terminal. It also serves the page locally at `http://<your-laptop-ip>:8765` with a 4-digit code, for when there's no internet. Air and desk modes need HTTPS, and on the local address that means installing bouse's own certificate on your phone once. The page walks you through it.
 
 ```
-  Open this on your phone:  http://192.168.1.42:8765
-  Pairing code:             4821
+python server.py --no-cloud    # local only, never touch the internet
+python server.py --new-key     # new QR key (phones will need to re-scan)
+python server.py --new-code    # new 4-digit code for the local address
+python server.py --dry-run -v  # print input instead of moving the mouse
 ```
 
-**After the first time:** on Windows, just double-click **`start.bat`** in the bouse folder. It sets up the venv the first time and starts the server every time after. To have bouse start whenever you log in, press Win+R, type `shell:startup`, and put a shortcut to `start.bat` in that folder.
+### Project layout
 
-Scan the QR code with your iPhone camera and it pairs automatically. You can also type the address into Safari and enter the code. The phone and laptop have to be on the **same Wi-Fi network**.
-
-**Tip:** In Safari, tap Share → **Add to Home Screen**. bouse then opens full-screen like an app, with its own icon.
-
-### First run
-
-- **Windows:** A firewall prompt appears the first time. Allow Python on **private networks**, or the phone can't reach it.
-- **macOS:** Go to System Settings → Privacy & Security → **Accessibility** and turn on your terminal app (Terminal, iTerm, VS Code…). Without it, macOS won't let it move the cursor.
-
-## Using it
-
-The screen is a mouse seen from above. The **left and right buttons** are at the top, the **scroll wheel** sits between them, and the big area below is the **palm**.
-
-| Do this | Get this |
+| File | What it is |
 |---|---|
-| Press the left / right button | Left / right click (hold one to drag) |
-| Drag the wheel up or down | Scroll, like rolling a real wheel |
-| Tap the wheel | Middle click |
-| Two-finger slide on the palm | Scroll |
-| Pinch or spread on the palm | Zoom out / in (Ctrl + scroll on Windows, ⌘− / ⌘+ on a Mac) |
-| Keyboard button | Type on the laptop, with esc, tab, arrows, ⌫ and ⏎ keys |
-
-There are two ways to point, switched at the top of the screen:
-
-- **Touch:** slide a finger on the palm like a trackpad. Tap to click, tap with two fingers to right-click, and tap then touch again and slide to drag.
-- **Air:** point the phone at your screen and the gyroscope moves the cursor. Hold the phone flat like a remote or upright like a laser pointer; both work. By default it only aims while your thumb is on the palm, so you can lift it to reposition your hand. If a direction feels backwards, turn on "Flip left and right" or "Flip up and down" in settings.
-
-Speeds, acceleration, natural scrolling and the rest are in the settings (the sliders icon). The phone remembers them.
-
-### Setting up air mouse (once)
-
-Safari only lets websites read the gyroscope over HTTPS. Safari also refuses secure WebSockets to self-signed certificates, so bouse makes its own small certificate authority, and your phone trusts it once:
-
-1. Open bouse on your phone and tap **Air**. A setup sheet appears.
-2. Tap **Download certificate**, then **Allow**.
-3. Open Settings, tap **Profile Downloaded**, then **Install**.
-4. Go to Settings → General → About → **Certificate Trust Settings** and turn on **bouse local CA**.
-5. Back in bouse, tap **I've installed it**. It switches to the secure address (`https://…:8766`), and Safari asks for motion access. Tap **Allow**.
-
-After that, the normal address switches to the secure one automatically. **Add bouse to your Home Screen from the secure address** so the icon opens straight into it.
-
-The certificate authority can only vouch for private network addresses (192.168.x.x, 10.x.x.x and so on) and `.local` names. Even if someone copied it off your laptop, it couldn't be used to fake real websites on your phone. Its files are in `.bouse-certs/`. Delete that folder to start over, and remove the old profile from your phone in Settings → General → VPN & Device Management.
-
-## Finding your laptop's local IP
-
-The server prints it for you. To look it up yourself:
-
-- **Windows:** Run `ipconfig` in a terminal. Under **Wireless LAN adapter Wi-Fi**, look for **IPv4 Address**, e.g. `192.168.1.42`. Or go to Settings → Network & internet → Wi-Fi → (your network) → **IPv4 address**.
-- **macOS:** Run `ipconfig getifaddr en0`. Or go to System Settings → Wi-Fi → **Details…** next to your network → TCP/IP.
-- **Linux:** Run `hostname -I`.
-
-Local IPs usually start with `192.168.`, `10.` or `172.16–31.`. They can change when you reconnect to Wi-Fi, so check again if the phone stops finding the laptop.
-
-## Options
-
-```
-python server.py --port 9000    # use a different port (HTTPS uses the next one, 9001)
-python server.py --no-https     # skip HTTPS (no air mouse)
-python server.py --new-code     # make a new pairing code (paired phones will need the new one)
-python server.py --code 1234    # pick your own code
-python server.py --dry-run -v   # log input instead of moving the mouse
-```
-
-The pairing code is saved in `.bouse-code`, so it stays the same between runs. If you get 5 wrong codes in a minute, that device is locked out for a minute.
-
-## Troubleshooting
-
-- **The phone can't connect.** Check that both devices are on the same network, and look at the firewall (above). Campus and hotel Wi-Fi (including eduroam) often block devices from talking to each other. If yours does, turn on your phone's **Personal Hotspot** and connect the laptop to it, then use the new IP the server prints.
-- **The pointer moves but nothing clicks on macOS.** That's the Accessibility permission (above).
-- **Horizontal scrolling doesn't work on Windows.** pynput only sends vertical wheel events on Windows.
+| `static/index.html` | The whole phone app, one file: mouse, modes, keyboard, settings |
+| `server.py` | Runs on the laptop and moves the real cursor (pynput) |
+| `cloud.py` | The direct phone-to-laptop connection (WebRTC) for the web version |
+| `certs.py` | A tiny local certificate authority for the offline HTTPS mode |
+| `tray.py` | The tray app that `bouse.exe` runs |
+| `.github/workflows/build.yml` | Builds `bouse.exe` and publishes it as the latest release on every push |
+| `vercel.json` | Hosts `static/` as the web version |
 
 ## Security
 
-The connection is plain HTTP on your local network and isn't encrypted. Anyone on the same network who has the pairing code can control the mouse. Use it on networks you trust, and run `--new-code` if someone else learns the code.
+- Your phone pairs by scanning the QR code, which holds a random 256-bit key. Without that key, nobody can connect to your laptop through the web version.
+- The local address uses a 4-digit code, with a one-minute lockout after five wrong tries.
+- The offline certificate authority can only vouch for private network addresses (192.168.x.x, 10.x.x.x, …) and `.local` names, so it can't be used to fake real websites.
+- **Anyone with your QR code can control your mouse.** Don't post it. If it leaks, run `python server.py --new-key`, or delete `%APPDATA%\bouse\.bouse-cloud-key` and restart bouse.

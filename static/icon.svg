@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
   <defs>
     <radialGradient id="bg" cx="50%" cy="38%" r="70%">
-      <stop offset="0" stop-color="#1c1d20"/>
-      <stop offset="1" stop-color="#0e0f10"/>
+      <stop offset="0" stop-color="#1a1a1a"/>
+      <stop offset="1" stop-color="#000"/>
     </radialGradient>
     <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f6b955"/>
-      <stop offset="1" stop-color="#e99a24"/>
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d6d6d6"/>
     </linearGradient>
   </defs>
   <rect width="180" height="180" fill="url(#bg)"/>
   <!-- cable -->
-  <path d="M96 40 C 96 26, 108 24, 110 13 S 104 0, 116 -6" fill="none" stroke="#f2a93b" stroke-width="5" stroke-linecap="round"/>
+  <path d="M96 40 C 96 26, 108 24, 110 13 S 104 0, 116 -6" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
   <!-- the B, drawn like a mouse seen from above: rounded all over -->
   <path fill="url(#body)" fill-rule="evenodd" d="
     M 72 38 H 104 C 124 38 135 50 135 66 C 135 77 129 85 120 89
@@ -20,7 +20,7 @@
     M 84 55 H 108 A 13 13 0 0 1 108 81 H 84 A 13 13 0 0 1 84 55 Z
     M 78 100 H 106 C 115 100 120 105 120 112 C 120 120 115 125 106 125 H 78 Z"/>
   <!-- the top counter is the wheel well: seam, then a ridged wheel -->
-  <path d="M96 38.5 V 55" stroke="#0e0f10" stroke-width="2.6"/>
-  <rect x="88.5" y="58" width="15" height="20" rx="7.5" fill="#3a3b40"/>
-  <path d="M91.5 63h9M91.5 66.5h9M91.5 70h9M91.5 73.5h9" stroke="#0e0f10" stroke-opacity=".7" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M96 38.5 V 55" stroke="#000" stroke-width="2.6"/>
+  <rect x="88.5" y="58" width="15" height="20" rx="7.5" fill="#2a2a2a"/>
+  <path d="M91.5 63h9M91.5 66.5h9M91.5 70h9M91.5 73.5h9" stroke="#000" stroke-opacity=".8" stroke-width="1.5" stroke-linecap="round"/>
 </svg>

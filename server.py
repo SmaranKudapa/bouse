@@ -13,6 +13,7 @@ import asyncio
 import hmac
 import json
 import logging
+import os
 import secrets
 import socket
 import sys
@@ -22,9 +23,16 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 HERE = Path(__file__).resolve().parent
-STATIC = HERE / "static"
-CODE_FILE = HERE / ".bouse-code"
-CERT_DIR = HERE / ".bouse-certs"
+FROZEN = getattr(sys, "frozen", False)  # running as the packaged bouse.exe
+STATIC = (Path(getattr(sys, "_MEIPASS", HERE)) if FROZEN else HERE) / "static"
+if FROZEN:
+    DATA = Path(os.environ.get("APPDATA") or Path.home()) / "bouse"
+    DATA.mkdir(parents=True, exist_ok=True)
+else:
+    DATA = HERE
+CODE_FILE = DATA / ".bouse-code"
+CERT_DIR = DATA / ".bouse-certs"
+KEY_FILE = DATA / ".bouse-cloud-key"
 
 # Pairing brute-force protection: this many wrong codes per IP per window.
 MAX_FAILS = 5
@@ -209,6 +217,24 @@ class Controller:
         else:
             self.keyboard.type(text)
 
+    MODS = ("ctrl", "alt", "shift", "cmd")
+
+    def combo(self, mods: list[str], key: str) -> None:
+        """A shortcut like ctrl+c. `key` is one character or a name in KEYS."""
+        if self.dry:
+            log.info("combo %s+%s", "+".join(mods), key)
+            return
+        k = self.keymap.get(key, key)
+        held = [self.Key.cmd if m == "cmd" else getattr(self.Key, m) for m in mods]
+        for m in held:
+            self.keyboard.press(m)
+        try:
+            self.keyboard.press(k)
+            self.keyboard.release(k)
+        finally:
+            for m in reversed(held):
+                self.keyboard.release(m)
+
     def key(self, name: str) -> None:
         if self.dry:
             log.info("key %s", name)
@@ -237,6 +263,14 @@ def handle(ctl: Controller, msg: dict) -> None:
         ctl.move(_num(msg.get("x", 0), MAX_MOVE), _num(msg.get("y", 0), MAX_MOVE))
     elif t == "s":
         ctl.scroll(_num(msg.get("x", 0), MAX_SCROLL), _num(msg.get("y", 0), MAX_SCROLL))
+    elif t == "combo":
+        mods = msg.get("mods")
+        key = msg.get("key")
+        if not (isinstance(mods, list) and mods and all(m in Controller.MODS for m in mods)):
+            raise ValueError("bad modifiers")
+        if not (isinstance(key, str) and (key in Controller.KEYS or len(key) == 1)):
+            raise ValueError("bad key")
+        ctl.combo(list(dict.fromkeys(mods)), key)
     elif t == "z":
         ctl.zoom(_num(msg.get("v", 0), MAX_SCROLL))
     elif t in ("c", "d", "u"):
@@ -264,7 +298,7 @@ def handle(ctl: Controller, msg: dict) -> None:
 
 async def index(request: web.Request) -> web.Response:
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    html = html.replace("__HTTPS_PORT__", str(request.app["https_port"] or 0))
+    html = html.replace("__HTTPS_PORT__", str(request.app["https_port"] or 0)).replace("__LOCAL__", "1")
     return web.Response(
         text=html, content_type="text/html", headers={"Cache-Control": "no-cache"}
     )
@@ -313,7 +347,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
         return ws
 
     fails.pop(ip, None)
-    await ws.send_json({"t": "auth", "ok": True, "host": socket.gethostname()})
+    await ws.send_json({"t": "auth", "ok": True, "host": socket.gethostname(), "os": sys.platform})
     log.info("Phone connected: %s", ip)
 
     # ---- control loop ----------------------------------------------------- #
@@ -334,42 +368,144 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
     return ws
 
 
-def make_app(code: str, ctl: Controller, https_port: int | None = None,
-             ca_der: bytes | None = None) -> web.Application:
+async def connect_page(request: web.Request) -> web.Response:
+    """A page on the laptop itself showing the QR code to scan (opened from
+    the tray menu). It holds the pairing key, so only this computer can see it."""
+    if request.remote not in ("127.0.0.1", "::1"):
+        raise web.HTTPForbidden()
+    b: "Bouse" = request.app["bouse"]
+    url = b.cloud_url or b.local_url
+    try:
+        import qrcode
+        import qrcode.image.svg
+        img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=2)
+        qr = img.to_string(encoding="unicode")
+    except Exception:
+        qr = ""
+    html = (STATIC / "connect.html").read_text(encoding="utf-8")
+    for k, v in {
+        "__QR__": qr,
+        "__URL__": url,
+        "__LOCAL__": f"http://{b.ip}:{b.port}",
+        "__CODE__": b.code,
+        "__CLOUD__": "1" if b.cloud_url else "",
+    }.items():
+        html = html.replace(k, v)
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
+
+
+def make_app(b: "Bouse") -> web.Application:
     app = web.Application()
-    app["code"] = code
-    app["ctl"] = ctl
+    app["bouse"] = b
+    app["code"] = b.code
+    app["ctl"] = b.ctl
     app["fails"] = {}
-    app["https_port"] = https_port
-    app["ca_der"] = ca_der
+    app["https_port"] = b.https_port
+    app["ca_der"] = b.ca_der
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
+    app.router.add_get("/connect", connect_page)
     app.router.add_get("/bouse-ca.cer", ca_cert)
     app.router.add_get("/ping", ping)
     app.router.add_get("/apple-touch-icon.png", lambda r: web.FileResponse(STATIC / "apple-touch-icon.png"))
     app.router.add_get("/icon.svg", lambda r: web.FileResponse(STATIC / "icon.svg"))
+    app.router.add_static("/fonts", STATIC / "fonts")
     return app
 
 
-async def serve(app: web.Application, host: str, port: int, https_port: int | None, ssl_ctx) -> None:
-    runner = web.AppRunner(app)
-    await runner.setup()
-    await web.TCPSite(runner, host, port).start()
-    if https_port and ssl_ctx:
-        await web.TCPSite(runner, host, https_port, ssl_context=ssl_ctx).start()
-    try:
-        while True:  # wake every second so Ctrl+C works on Windows too
-            await asyncio.sleep(1)
-    finally:
-        await runner.cleanup()
+class Bouse:
+    """Everything bouse runs on the laptop. Used by the command line and by
+    the tray app."""
+
+    def __init__(self, port: int = 8765, host: str = "0.0.0.0", https: bool = True,
+                 cloud: bool = True, site: str | None = None, relay: str | None = None,
+                 dry_run: bool = False, new_code: bool = False, code: str | None = None,
+                 new_key: bool = False) -> None:
+        self.port, self.host = port, host
+        self.code = load_code(new_code, code)
+        self.ctl = Controller(dry_run=dry_run)
+        self.ips = local_ips()
+        self.ip = self.ips[0]
+        self.local_url = f"http://{self.ip}:{port}/#code={self.code}"
+        self.notes: list[str] = []
+
+        self.https_port = self.ssl_ctx = self.ca_der = None
+        if https:
+            try:
+                import certs
+                chain, key, self.ca_der = certs.make_server_cert(CERT_DIR, self.ips)
+                self.ssl_ctx = certs.ssl_context(chain, key)
+                self.https_port = port + 1
+            except ImportError:
+                self.notes.append("Local air mouse is off: run  pip install -r requirements.txt")
+            except Exception as e:  # never let HTTPS setup stop the touchpad from working
+                self.notes.append(f"Local air mouse is off: couldn't set up HTTPS ({e})")
+
+        self.agent = None
+        self.cloud_url = None
+        if cloud:
+            try:
+                import importlib.util
+                import cloud as cloudmod
+                if importlib.util.find_spec("aiortc") is None:
+                    raise ImportError("aiortc")
+                key = cloudmod.load_or_make_key(KEY_FILE, new=new_key)
+                self.agent = cloudmod.CloudAgent(key, handle, self.ctl, relay or cloudmod.DEFAULT_RELAY)
+                self.cloud_url = cloudmod.pairing_url(site or cloudmod.DEFAULT_SITE, key)
+            except ImportError:
+                self.notes.append("Web mode is off: run  pip install -r requirements.txt  to get 'aiortc'.")
+
+    def banner(self, dry_run: bool = False) -> None:
+        print()
+        print("  bouse is running" + ("  (dry run: the mouse won't move)" if dry_run else ""))
+        print()
+        if self.cloud_url:
+            print("  Scan this with your phone's camera. It opens bouse on the web and")
+            print("  connects straight to this laptop (air and desk modes work right away):")
+            print_qr(self.cloud_url)
+            print("  Same Wi-Fi with no internet? Open this instead:")
+        else:
+            print("  Open this on your phone:")
+        print(f"    http://{self.ip}:{self.port}    pairing code {self.code}")
+        for other in self.ips[1:]:
+            print(f"    http://{other}:{self.port}    (another network)")
+        if not self.cloud_url:
+            print()
+            print("  Or scan this (it pairs automatically):")
+            print_qr(self.local_url)
+        for n in self.notes:
+            print(f"  ({n})")
+        print()
+        print("  Ctrl+C to stop.")
+        print()
+
+    async def run(self, stop: asyncio.Event | None = None) -> None:
+        runner = web.AppRunner(make_app(self))
+        await runner.setup()
+        await web.TCPSite(runner, self.host, self.port).start()
+        if self.https_port and self.ssl_ctx:
+            await web.TCPSite(runner, self.host, self.https_port, ssl_context=self.ssl_ctx).start()
+        agent_task = asyncio.create_task(self.agent.run()) if self.agent else None
+        try:
+            while not (stop and stop.is_set()):  # wake every second so Ctrl+C works on Windows
+                await asyncio.sleep(1)
+        finally:
+            if agent_task:
+                agent_task.cancel()
+            self.ctl.release_all()
+            await runner.cleanup()
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Use your phone as a trackpad over Wi-Fi.")
+    p = argparse.ArgumentParser(description="Use your phone as a mouse for this computer.")
     p.add_argument("--port", type=int, default=8765, help="HTTP port (HTTPS uses the next one)")
-    p.add_argument("--no-https", action="store_true", help="HTTP only (air mouse won't work)")
+    p.add_argument("--no-https", action="store_true", help="no local HTTPS (local air mouse won't work)")
+    p.add_argument("--no-cloud", action="store_true", help="don't use the web version (bouse on Vercel)")
+    p.add_argument("--site", help="address of the web version")
+    p.add_argument("--relay", help="message relay for connecting the web version")
     p.add_argument("--host", default="0.0.0.0", help="interface to listen on")
-    p.add_argument("--new-code", action="store_true", help="make a new pairing code")
+    p.add_argument("--new-code", action="store_true", help="make a new local pairing code")
+    p.add_argument("--new-key", action="store_true", help="make a new web pairing key (re-scan the QR)")
     p.add_argument("--code", help="use this 4-digit pairing code")
     p.add_argument("--dry-run", action="store_true", help="log input instead of moving the mouse")
     p.add_argument("-v", "--verbose", action="store_true", help="log every movement")
@@ -383,46 +519,15 @@ def main() -> None:
         format="%(asctime)s  %(message)s",
         datefmt="%H:%M:%S",
     )
-    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+    for noisy in ("aiohttp.access", "aioice", "aiortc"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
-    code = load_code(args.new_code, args.code)
-    ctl = Controller(dry_run=args.dry_run)
-    ips = local_ips()
-    ip = ips[0]
-
-    https_port = ssl_ctx = ca_der = None
-    if not args.no_https:
-        try:
-            import certs
-            chain, key, ca_der = certs.make_server_cert(CERT_DIR, ips)
-            ssl_ctx = certs.ssl_context(chain, key)
-            https_port = args.port + 1
-        except ImportError:
-            print("  (Air mouse is off: run  pip install -r requirements.txt  to get 'cryptography'.)")
-        except Exception as e:  # never let HTTPS setup stop the touchpad from working
-            print(f"  (Air mouse is off: couldn't set up HTTPS: {e})")
-
-    url = f"http://{ip}:{args.port}/#code={code}"
-
-    print()
-    print("  bouse is running" + ("  (dry run: the mouse won't move)" if args.dry_run else ""))
-    print()
-    print(f"  Open this on your phone:  http://{ip}:{args.port}")
-    for other in ips[1:]:
-        print(f"  or, on another network:   http://{other}:{args.port}")
-    print(f"  Pairing code:             {code}")
-    if https_port:
-        print(f"  Air mouse (secure):       https://{ip}:{https_port}")
-        print("                            needs a one-time certificate install, see README")
-    print()
-    print("  Or scan this with your phone's camera (it pairs automatically):")
-    print_qr(url)
-    print("  Ctrl+C to stop.")
-    print()
-
-    app = make_app(code, ctl, https_port, ca_der)
+    b = Bouse(port=args.port, host=args.host, https=not args.no_https, cloud=not args.no_cloud,
+              site=args.site, relay=args.relay, dry_run=args.dry_run, new_code=args.new_code,
+              code=args.code, new_key=args.new_key)
+    b.banner(args.dry_run)
     try:
-        asyncio.run(serve(app, args.host, args.port, https_port, ssl_ctx))
+        asyncio.run(b.run())
     except KeyboardInterrupt:
         pass
     except OSError as e:
