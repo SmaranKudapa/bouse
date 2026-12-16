@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="bouse">
+<meta name="theme-color" content="#0e0f10">
+<title>bouse</title>
+<style>
+  :root {
+    /* Named after a physical trackpad: the desk it sits on, the felt you
+       touch, the rim around it, chalk-coloured text and a status LED. */
+    --desk: #0e0f10;
+    --felt: #17181a;
+    --felt-hi: #1d1f22;
+    --rim: #2b2d31;
+    --press: #26282c;
+    --chalk: #ecebe7;
+    --dust: #9c9a95;      /* 7.1:1 on --desk */
+    --led: #f2a93b;       /* amber status light, also the accent */
+    --led-ink: #1c1304;   /* text on --led, 10:1 */
+    --fault: #ef6b5b;
+    --r-control: 10px;
+    --r-sheet: 18px;
+    --ease: cubic-bezier(.22,1,.36,1);
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: var(--desk);
+    color: var(--chalk); overscroll-behavior: none; touch-action: none;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  body { position: fixed; inset: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--led); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  #app {
+    position: absolute; left: 0; right: 0; top: 0; height: 100%;
+    display: flex; flex-direction: column;
+    padding: calc(var(--safe-t) + 6px) 12px calc(var(--safe-b) + 10px);
+    gap: 10px;
+  }
+
+  /* ---- top bar ---------------------------------------------------------- */
+  header { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+  #status { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding-left: 4px; }
+  #status-text { font-size: 15px; color: var(--dust); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #status-text b { color: var(--chalk); font-weight: 600; }
+  .pip { width: 8px; height: 8px; border-radius: 50%; background: var(--dust); flex: none; transition: background .15s, box-shadow .15s; }
+  [data-state="on"] .pip { background: var(--led); box-shadow: 0 0 0 3px rgba(242,169,59,.18); }
+  [data-state="wait"] .pip { animation: blink 1.2s ease-in-out infinite; }
+  [data-state="off"] .pip { background: var(--fault); }
+  @keyframes blink { 50% { opacity: .25; } }
+  .icon-btn {
+    width: 44px; height: 44px; display: grid; place-items: center;
+    background: none; border: 0; border-radius: var(--r-control); color: var(--dust);
+    transition: background .12s, color .12s;
+  }
+  .icon-btn:active, .icon-btn[aria-pressed="true"] { background: var(--felt-hi); color: var(--chalk); }
+  .icon-btn svg { width: 22px; height: 22px; }
+
+  /* ---- the pad ---------------------------------------------------------- */
+  #pad {
+    position: relative; flex: 1; min-height: 120px; overflow: hidden;
+    border-radius: 16px; border: 1px solid var(--rim);
+    background:
+      radial-gradient(circle at 1px 1px, rgba(236,235,231,.055) 1px, transparent 1.4px) 0 0 / 18px 18px,
+      var(--felt);
+    touch-action: none;
+  }
+  #hint {
+    position: absolute; left: 0; right: 0; bottom: 18px; margin: 0; padding: 0 20px;
+    text-align: center; font-size: 14px; color: var(--dust); line-height: 1.6;
+    transition: opacity .25s var(--ease); pointer-events: none;
+  }
+  #hint.gone { opacity: 0; }
+  .finger {
+    position: absolute; left: 0; top: 0; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+    border-radius: 50%; background: rgba(236,235,231,.07); border: 1px solid rgba(236,235,231,.12);
+    pointer-events: none; transition: opacity .18s var(--ease), transform .18s var(--ease);
+  }
+  .finger.dragging { background: rgba(242,169,59,.16); border-color: rgba(242,169,59,.5); }
+  #pad-veil {
+    position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; text-align: center;
+    background: rgba(14,15,16,.78); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease);
+    padding: 24px;
+  }
+  #pad-veil.show { opacity: 1; }
+  #pad-veil strong { font-size: 17px; font-weight: 600; }
+  #pad-veil span { font-size: 14px; color: var(--dust); }
+
+  /* ---- keys strip (shown while the keyboard is open) -------------------- */
+  #keys { display: none; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  #keys::-webkit-scrollbar { display: none; }
+  body.typing #keys { display: flex; }
+  #keys button {
+    flex: 1 1 0; min-width: 0; height: 40px; padding: 0;
+    background: var(--felt); border: 1px solid var(--rim); border-radius: 8px;
+    font-size: 14px; font-weight: 500; color: var(--chalk);
+  }
+  #keys button:active { background: var(--press); }
+
+  /* ---- click buttons: split like a laptop trackpad's ---------------------- */
+  #clicks {
+    display: grid; grid-template-columns: 1fr 1px 1fr; height: 76px; flex: none;
+    border: 1px solid var(--rim); border-radius: 16px; overflow: hidden; background: var(--felt);
+  }
+  body.typing #clicks { height: 52px; }
+  #clicks i { background: var(--rim); }
+  #clicks button {
+    border: 0; background: none; font-size: 13px; letter-spacing: .02em; color: var(--dust);
+    touch-action: none; transition: background .08s;
+  }
+  #clicks button.down { background: var(--press); color: var(--chalk); }
+
+  /* ---- pairing screen --------------------------------------------------- */
+  #pair {
+    position: absolute; inset: 0; z-index: 5; background: var(--desk);
+    display: none; flex-direction: column; justify-content: center;
+    padding: calc(var(--safe-t) + 24px) 28px calc(var(--safe-b) + 24px);
+    touch-action: manipulation; -webkit-user-select: text; user-select: text;
+  }
+  body.pairing #pair { display: flex; }
+  .mark { font-size: 32px; font-weight: 700; letter-spacing: -.03em; margin: 0 0 6px; }
+  .mark::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 6px; border-radius: 50%; background: var(--led); }
+  #pair p { margin: 0 0 28px; color: var(--dust); max-width: 32ch; }
+  #pair label { display: block; font-size: 14px; color: var(--dust); margin-bottom: 8px; }
+  #code {
+    width: 100%; height: 64px; padding: 0 18px; border-radius: var(--r-control);
+    border: 1px solid var(--rim); background: var(--felt); color: var(--chalk);
+    font: 600 30px/1 system-ui, -apple-system, sans-serif; letter-spacing: .5em;
+    font-variant-numeric: tabular-nums; touch-action: manipulation;
+  }
+  #code:focus { outline: none; border-color: var(--led); }
+  #pair-err { min-height: 48px; margin: 10px 0 0 !important; color: var(--fault) !important; font-size: 14px; }
+  .primary {
+    height: 54px; border: 0; border-radius: var(--r-control); width: 100%;
+    background: var(--led); color: var(--led-ink); font-weight: 650; font-size: 17px;
+  }
+  .primary:active { filter: brightness(.92); }
+  .primary:disabled { opacity: .55; cursor: default; }
+
+  /* ---- settings sheet --------------------------------------------------- */
+  dialog {
+    margin: auto 0 0; width: 100%; max-width: 100%; border: 0; padding: 0;
+    background: var(--felt); color: var(--chalk);
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0; border-top: 1px solid var(--rim);
+    touch-action: manipulation;
+  }
+  dialog[open] { animation: rise .32s var(--ease); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  @keyframes rise { from { transform: translateY(100%); } }
+  .sheet { padding: 8px 22px calc(var(--safe-b) + 22px); }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .sheet-head h2 { font-size: 18px; margin: 0; font-weight: 650; }
+  .row { padding: 14px 0; border-bottom: 1px solid var(--rim); }
+  .row:last-of-type { border-bottom: 0; }
+  .row label { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 16px; }
+  .row output { color: var(--dust); font-variant-numeric: tabular-nums; font-size: 15px; }
+  input[type=range] { width: 100%; margin: 12px 0 2px; accent-color: var(--led); height: 28px; }
+  input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--led); flex: none; }
+  .row small { display: block; color: var(--dust); font-size: 13px; margin-top: 2px; }
+  .ghost {
+    margin-top: 10px; width: 100%; height: 48px; border-radius: var(--r-control);
+    background: none; border: 1px solid var(--rim); color: var(--chalk); font-size: 15px;
+  }
+  .ghost:active { background: var(--press); }
+
+  #kbd {
+    position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0;
+    font-size: 16px; /* 16px stops iOS zooming in on focus */
+    border: 0; padding: 0; resize: none; caret-color: transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #app { flex-direction: row; flex-wrap: wrap; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+    header { width: 100%; min-height: 36px; }
+    #pad { height: calc(100% - 46px); flex: 1; }
+    #clicks { height: calc(100% - 46px); width: 92px; grid-template-columns: 1fr; grid-template-rows: 1fr 1px 1fr; }
+    #keys { width: 100%; }
+  }
+</style>
+</head>
+<body class="pairing">
+<div id="app">
+  <header>
+    <div id="status" data-state="wait" role="status" aria-live="polite">
+      <span class="pip" aria-hidden="true"></span>
+      <span id="status-text">Connecting…</span>
+    </div>
+    <button class="icon-btn" id="kbd-btn" aria-label="Keyboard" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 13.5h.01M17 13.5h.01M9.5 14h5"/></svg>
+    </button>
+    <button class="icon-btn" id="settings-btn" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+    </button>
+  </header>
+
+  <div id="pad" aria-label="Trackpad">
+    <p id="hint">One finger moves · tap to click<br>Two fingers scroll · two-finger tap right-clicks</p>
+    <div id="pad-veil" aria-live="polite"><strong id="veil-title">Reconnecting…</strong><span id="veil-sub"></span></div>
+  </div>
+
+  <div id="keys" aria-label="Special keys">
+    <button data-key="esc">esc</button>
+    <button data-key="tab">tab</button>
+    <button data-key="left" aria-label="Left arrow">←</button>
+    <button data-key="up" aria-label="Up arrow">↑</button>
+    <button data-key="down" aria-label="Down arrow">↓</button>
+    <button data-key="right" aria-label="Right arrow">→</button>
+    <button data-key="backspace" aria-label="Backspace">⌫</button>
+    <button data-key="enter" aria-label="Enter">⏎</button>
+  </div>
+
+  <div id="clicks">
+    <button data-btn="left">Left</button><i aria-hidden="true"></i><button data-btn="right">Right</button>
+  </div>
+  <textarea id="kbd" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Type on your computer"></textarea>
+</div>
+
+<form id="pair" autocomplete="off">
+  <h1 class="mark">bouse</h1>
+  <p>Enter the 4-digit code shown in the terminal on your laptop.</p>
+  <label for="code">Pairing code</label>
+  <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" required>
+  <p id="pair-err" role="alert"></p>
+  <button class="primary" id="pair-btn" type="submit">Connect</button>
+</form>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog" class="sheet">
+    <div class="sheet-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="icon-btn" value="close" aria-label="Close settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="row">
+      <label for="s-speed">Pointer speed <output id="o-speed"></output></label>
+      <input type="range" id="s-speed" min="0.5" max="5" step="0.1">
+    </div>
+    <div class="row">
+      <label for="s-accel">Acceleration <output id="o-accel"></output></label>
+      <input type="range" id="s-accel" min="0" max="3" step="0.1">
+      <small>How much faster the pointer goes on quick flicks.</small>
+    </div>
+    <div class="row">
+      <label for="s-scroll">Scroll speed <output id="o-scroll"></output></label>
+      <input type="range" id="s-scroll" min="0.2" max="4" step="0.1">
+    </div>
+    <div class="row">
+      <label for="s-natural">Natural scrolling <input type="checkbox" id="s-natural"></label>
+      <small>Content follows your fingers, like on a phone.</small>
+    </div>
+    <div class="row">
+      <label for="s-tap">Tap to click <input type="checkbox" id="s-tap"></label>
+    </div>
+    <button type="button" class="ghost" id="forget">Forget this laptop</button>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem("bouse." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem("bouse." + k, JSON.stringify(v)); } catch {} },
+    del(k) { try { localStorage.removeItem("bouse." + k); } catch {} },
+  };
+
+  // ------------------------------------------------------------------ settings
+  const DEFAULTS = { speed: 1.8, accel: 1.2, scroll: 1, natural: true, tap: true };
+  const cfg = Object.assign({}, DEFAULTS, store.get("cfg", {}));
+  const fmt = { speed: (v) => v.toFixed(1) + "×", accel: (v) => v.toFixed(1), scroll: (v) => v.toFixed(1) + "×" };
+  for (const k of ["speed", "accel", "scroll"]) {
+    const el = $("#s-" + k), out = $("#o-" + k);
+    el.value = cfg[k]; out.textContent = fmt[k](cfg[k]);
+    el.addEventListener("input", () => { cfg[k] = +el.value; out.textContent = fmt[k](cfg[k]); store.set("cfg", cfg); });
+  }
+  for (const k of ["natural", "tap"]) {
+    const el = $("#s-" + k);
+    el.checked = cfg[k];
+    el.addEventListener("change", () => { cfg[k] = el.checked; store.set("cfg", cfg); });
+  }
+  const sheet = $("#settings");
+  $("#settings-btn").addEventListener("click", () => sheet.showModal());
+  sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); }); // tap backdrop
+  $("#forget").addEventListener("click", () => { sheet.close(); store.del("code"); showPairing(""); closeSocket(); });
+
+  // ------------------------------------------------------------------ connection
+  let ws = null, authed = false, everConnected = false, retry = 0, retryTimer = 0, veilTimer = 0;
+  const statusEl = $("#status"), statusText = $("#status-text");
+
+  function setStatus(state, html) { statusEl.dataset.state = state; statusText.innerHTML = html; }
+  function send(obj) { if (ws && authed && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+  function veil(show, title, sub) {
+    $("#pad-veil").classList.toggle("show", show);
+    if (title) $("#veil-title").textContent = title;
+    $("#veil-sub").textContent = sub || "";
+  }
+
+  function connect() {
+    clearTimeout(retryTimer);
+    const code = store.get("code", "");
+    if (!code) return showPairing("");
+    if (ws && ws.readyState <= 1) return;
+    setStatus("wait", "Connecting…");
+    authed = false;
+    const sock = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    ws = sock;
+    let rejected = false;
+    sock.onopen = () => sock.send(JSON.stringify({ t: "auth", code }));
+    sock.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.t !== "auth") return;
+      if (m.ok) {
+        authed = true; everConnected = true; retry = 0;
+        clearTimeout(veilTimer); veil(false);
+        document.body.classList.remove("pairing");
+        setStatus("on", "Connected to <b></b>");
+        statusText.querySelector("b").textContent = m.host || "your laptop";
+        keepAwake();
+      } else {
+        rejected = true;
+        if (m.why === "locked") showPairing("Too many wrong codes. Wait a minute, then try again.");
+        else { store.del("code"); showPairing("That code didn’t match. Check the terminal on your laptop."); }
+      }
+    };
+    sock.onclose = () => {
+      if (ws !== sock) return;
+      authed = false; ws = null;
+      if (rejected || document.body.classList.contains("pairing")) return;
+      setStatus("off", "Not connected");
+      if (everConnected) {
+        veil(true, "Reconnecting…");
+        clearTimeout(veilTimer);
+        veilTimer = setTimeout(() => veil(true, "Can’t reach your laptop", "Check that bouse is still running and you’re on the same Wi-Fi."), 5000);
+      } else {
+        veil(true, "Can’t reach your laptop", "Check that bouse is running and you’re on the same Wi-Fi.");
+      }
+      retry = Math.min(retry + 1, 6);
+      retryTimer = setTimeout(connect, [0, 300, 700, 1200, 2000, 3000, 4000][retry]);
+    };
+  }
+  function closeSocket() { if (ws) { const s = ws; ws = null; s.close(); } authed = false; }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") { retry = 0; connect(); keepAwake(); }
+    else releaseAll();
+  });
+  window.addEventListener("pagehide", releaseAll);
+
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => (wakeLock = null)); } } catch {}
+  }
+
+  // ------------------------------------------------------------------ pairing
+  const pairForm = $("#pair"), codeInput = $("#code"), pairErr = $("#pair-err");
+  function showPairing(err) {
+    document.body.classList.add("pairing");
+    pairErr.textContent = err || "";
+    codeInput.value = "";
+    setTimeout(() => codeInput.focus(), 50);
+  }
+  codeInput.addEventListener("input", () => {
+    codeInput.value = codeInput.value.replace(/\D/g, "").slice(0, 4);
+    pairErr.textContent = "";
+    if (codeInput.value.length === 4) pairForm.requestSubmit();
+  });
+  pairForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = codeInput.value;
+    if (v.length !== 4) { pairErr.textContent = "The code is 4 digits."; return; }
+    store.set("code", v);
+    codeInput.blur();
+    document.body.classList.remove("pairing");
+    closeSocket(); retry = 0; connect();
+  });
+
+  // ------------------------------------------------------------------ trackpad
+  const pad = $("#pad"), hint = $("#hint");
+  const TAP_MS = 260, TAP_SLOP = 10, DRAG_WINDOW = 300;
+  const pts = new Map();     // touch id -> {x, y, t, dot}
+  let g = null;              // the current gesture
+  let lastTap = { t: 0, x: 0, y: 0 };
+  let dragging = false;
+  let mx = 0, my = 0, sx = 0, sy = 0, frame = 0;
+  let uses = store.get("uses", 0);
+  if (uses >= 6) hint.classList.add("gone");
+
+  function flush() {
+    frame = 0;
+    if (mx || my) { send({ t: "m", x: +mx.toFixed(2), y: +my.toFixed(2) }); mx = my = 0; }
+    if (sx || sy) { send({ t: "s", x: +sx.toFixed(3), y: +sy.toFixed(3) }); sx = sy = 0; }
+  }
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(flush); };
+
+  function dotAt(p) { p.dot.style.transform = `translate(${p.x - padRect.left}px, ${p.y - padRect.top}px)`; }
+  let padRect = pad.getBoundingClientRect();
+
+  pad.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    padRect = pad.getBoundingClientRect();
+    const now = performance.now();
+    for (const t of e.changedTouches) {
+      const dot = document.createElement("div");
+      dot.className = "finger";
+      pad.appendChild(dot);
+      const p = { x: t.clientX, y: t.clientY, t: now, dot };
+      pts.set(t.identifier, p); dotAt(p);
+    }
+    if (!g) {
+      const t0 = e.changedTouches[0];
+      g = {
+        start: now, max: 0, travel: 0,
+        // Tap, then touch again and slide: drag (like a laptop trackpad).
+        armed: cfg.tap && now - lastTap.t < DRAG_WINDOW && Math.hypot(t0.clientX - lastTap.x, t0.clientY - lastTap.y) < 60,
+      };
+    }
+    g.max = Math.max(g.max, pts.size);
+  }, { passive: false });
+
+  pad.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    if (!g) return;
+    const now = performance.now();
+    let dx = 0, dy = 0, n = 0, dt = 16;
+    for (const t of e.changedTouches) {
+      const p = pts.get(t.identifier);
+      if (!p) continue;
+      dx += t.clientX - p.x; dy += t.clientY - p.y; n++;
+      dt = Math.max(1, now - p.t);
+      p.x = t.clientX; p.y = t.clientY; p.t = now; dotAt(p);
+    }
+    if (!n) return;
+    const count = pts.size;
+    if (count === 2) { dx /= 2; dy /= 2; } // average the two fingers
+    g.travel += Math.hypot(dx, dy);
+
+    if (count === 1 && g.max === 1) {
+      if (g.armed && !dragging && g.travel > 4) {
+        dragging = true; send({ t: "d", b: "left" });
+        for (const p of pts.values()) p.dot.classList.add("dragging");
+      }
+      // Pointer acceleration: faster flicks travel further.
+      const v = Math.hypot(dx, dy) / dt; // CSS px per ms
+      const gain = cfg.speed * (1 + cfg.accel * Math.min(Math.max(v - 0.15, 0), 2.5));
+      mx += dx * gain; my += dy * gain;
+      schedule();
+    } else if (count === 2) {
+      // Scroll in wheel "notches". Screen y grows downward, wheel y grows upward.
+      const k = cfg.scroll / 38;
+      const dir = cfg.natural ? 1 : -1;
+      sy += dy * k * dir;
+      sx += -dx * k * dir;
+      schedule();
+    }
+  }, { passive: false });
+
+  function endTouch(e) {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      const p = pts.get(t.identifier);
+      if (!p) continue;
+      p.dot.style.opacity = "0";
+      setTimeout(() => p.dot.remove(), 200);
+      pts.delete(t.identifier);
+    }
+    if (pts.size || !g) return;
+    flush();
+    const now = performance.now();
+    const isTap = e.type === "touchend" && g.travel < TAP_SLOP && now - g.start < TAP_MS;
+    if (dragging) {
+      dragging = false; send({ t: "u", b: "left" });
+    } else if (isTap && cfg.tap) {
+      if (g.max === 1) {
+        send({ t: "c", b: "left" });
+        const t0 = e.changedTouches[0];
+        lastTap = { t: now, x: t0.clientX, y: t0.clientY };
+      } else if (g.max === 2) send({ t: "c", b: "right" });
+      else send({ t: "c", b: "middle" });
+    }
+    if (uses < 6 && (isTap || g.travel > 40)) {
+      uses++; store.set("uses", uses);
+      if (uses >= 6) hint.classList.add("gone");
+    }
+    g = null;
+  }
+  pad.addEventListener("touchend", endTouch, { passive: false });
+  pad.addEventListener("touchcancel", endTouch, { passive: false });
+
+  // Mouse/trackpad fallback, handy for testing the page on a laptop browser.
+  let mouseDown = false;
+  pad.addEventListener("mousedown", () => (mouseDown = true));
+  window.addEventListener("mouseup", () => (mouseDown = false));
+  pad.addEventListener("mousemove", (e) => { if (mouseDown) { mx += e.movementX * cfg.speed; my += e.movementY * cfg.speed; schedule(); } });
+
+  // ------------------------------------------------------------------ click buttons
+  const held = new Set();
+  for (const btn of document.querySelectorAll("#clicks button")) {
+    const b = btn.dataset.btn;
+    const down = (e) => { e.preventDefault(); btn.setPointerCapture?.(e.pointerId); btn.classList.add("down"); held.add(b); send({ t: "d", b }); };
+    const up = (e) => { if (!held.has(b)) return; btn.classList.remove("down"); held.delete(b); send({ t: "u", b }); };
+    btn.addEventListener("pointerdown", down);
+    btn.addEventListener("pointerup", up);
+    btn.addEventListener("pointercancel", up);
+    btn.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+  function releaseAll() {
+    for (const b of held) send({ t: "u", b });
+    held.clear();
+    document.querySelectorAll("#clicks .down").forEach((el) => el.classList.remove("down"));
+    if (dragging) { dragging = false; send({ t: "u", b: "left" }); }
+  }
+
+  // ------------------------------------------------------------------ keyboard
+  // The hidden textarea keeps a mirror of what was typed. Each input is diffed
+  // against the previous value, so autocorrect and predictive-text swaps turn
+  // into the right backspaces + text on the laptop.
+  const kbd = $("#kbd"), kbdBtn = $("#kbd-btn");
+  const SENT = " "; // sentinel so backspace still fires when nothing is typed
+  let prev = SENT;
+  const resetKbd = () => { kbd.value = prev = SENT; kbd.setSelectionRange(1, 1); };
+
+  kbdBtn.addEventListener("pointerdown", (e) => e.preventDefault()); // don't steal focus first
+  kbdBtn.addEventListener("click", () => {
+    if (document.activeElement === kbd) kbd.blur();
+    else { resetKbd(); kbd.focus(); }
+  });
+  kbd.addEventListener("focus", () => { document.body.classList.add("typing"); kbdBtn.setAttribute("aria-pressed", "true"); resetKbd(); });
+  kbd.addEventListener("blur", () => { document.body.classList.remove("typing"); kbdBtn.setAttribute("aria-pressed", "false"); });
+  kbd.addEventListener("input", () => {
+    const cur = kbd.value;
+    let i = 0;
+    while (i < prev.length && i < cur.length && prev[i] === cur[i]) i++;
+    for (let d = prev.length - i; d > 0; d--) send({ t: "k", v: "backspace" });
+    const added = cur.slice(i);
+    if (added) {
+      // Send newlines as Enter, everything else as text.
+      added.split(/(\n)/).forEach((part) => { if (part === "\n") send({ t: "k", v: "enter" }); else if (part) send({ t: "txt", v: part }); });
+    }
+    prev = cur;
+    if (!cur.startsWith(SENT) || cur.length > 200 || added.includes("\n")) resetKbd();
+  });
+  for (const k of document.querySelectorAll("#keys button")) {
+    k.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the keyboard open
+    k.addEventListener("click", () => { send({ t: "k", v: k.dataset.key }); if (k.dataset.key === "enter") resetKbd(); });
+  }
+
+  // Keep the layout inside the visible area when the iOS keyboard opens.
+  const app = $("#app"), vv = window.visualViewport;
+  function fit() {
+    if (!vv) return;
+    app.style.height = vv.height + "px";
+    app.style.transform = `translateY(${vv.offsetTop}px)`;
+    padRect = pad.getBoundingClientRect();
+  }
+  vv?.addEventListener("resize", fit);
+  vv?.addEventListener("scroll", fit);
+  fit();
+
+  // Block Safari's pinch-zoom and double-tap gestures on the control surface.
+  document.addEventListener("gesturestart", (e) => e.preventDefault());
+  document.addEventListener("dblclick", (e) => e.preventDefault());
+
+  // ------------------------------------------------------------------ start
+  const m = location.hash.match(/code=(\d{4})/);
+  if (m) { store.set("code", m[1]); history.replaceState(null, "", location.pathname); }
+  if (store.get("code", "")) { document.body.classList.remove("pairing"); connect(); }
+  else showPairing("");
+})();
+</script>
+</body>
+</html>

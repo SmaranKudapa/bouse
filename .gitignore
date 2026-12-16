@@ -1,0 +1,4 @@
+.bouse-code
+__pycache__/
+.venv/
+venv/
