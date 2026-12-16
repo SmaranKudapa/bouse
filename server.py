@@ -476,6 +476,22 @@ async def connect_page(request: web.Request) -> web.Response:
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
 
+async def about(request: web.Request) -> web.Response:
+    """Which bouse is running (a newer copy checks this before taking over)."""
+    if request.remote not in ("127.0.0.1", "::1"):
+        raise web.HTTPForbidden()
+    return web.json_response({"app": "bouse", "version": VERSION, "exe": sys.executable, "pid": os.getpid()})
+
+
+async def quit_handler(request: web.Request) -> web.Response:
+    """A newer copy of bouse asking this one to step aside."""
+    if request.remote not in ("127.0.0.1", "::1"):
+        raise web.HTTPForbidden()
+    b: "Bouse" = request.app["bouse"]
+    asyncio.get_running_loop().call_later(0.2, b.request_quit)
+    return web.json_response({"ok": True})
+
+
 def make_app(b: "Bouse") -> web.Application:
     app = web.Application()
     app["bouse"] = b
@@ -487,6 +503,8 @@ def make_app(b: "Bouse") -> web.Application:
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/connect", connect_page)
+    app.router.add_get("/about", about)
+    app.router.add_post("/quit", quit_handler)
     app.router.add_get("/bouse-ca.cer", ca_cert)
     app.router.add_get("/ping", ping)
     app.router.add_get("/apple-touch-icon.png", lambda r: web.FileResponse(STATIC / "apple-touch-icon.png"))
@@ -510,6 +528,8 @@ class Bouse:
         self.ip = self.ips[0]
         self.local_url = f"http://{self.ip}:{port}/#code={self.code}"
         self.notes: list[str] = []
+        self.on_quit = None  # set by the tray app; called when a newer bouse takes over
+        self._stop: asyncio.Event | None = None
 
         self.https_port = self.ssl_ctx = self.ca_der = None
         if https:
@@ -574,7 +594,14 @@ class Bouse:
         print("  Ctrl+C to stop.")
         print()
 
+    def request_quit(self) -> None:
+        if self.on_quit:
+            self.on_quit()
+        elif self._stop:
+            self._stop.set()
+
     async def run(self, stop: asyncio.Event | None = None) -> None:
+        self._stop = stop = stop or asyncio.Event()
         runner = web.AppRunner(make_app(self))
         await runner.setup()
         await web.TCPSite(runner, self.host, self.port).start()

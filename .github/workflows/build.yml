@@ -30,11 +30,13 @@ jobs:
           V="1.${{ github.run_number }}"
           echo "VERSION=$V" >> "$GITHUB_ENV"
           printf 'VERSION = "%s"\nCOMMIT = "%s"\n' "$V" "${GITHUB_SHA::7}" > version.py
+          python tools/version_info.py "$V" > version_info.txt
           cat version.py
       - name: Build
         run: >
           pyinstaller --noconfirm --onefile --windowed --name bouse
           --icon static/bouse.ico
+          --version-file version_info.txt
           --add-data "static;static"
           --hidden-import pystray._win32
           --collect-all aiortc --collect-all aioice --collect-all av
@@ -54,13 +56,14 @@ jobs:
       - name: Write version.json (what the tray app checks for updates)
         shell: bash
         run: |
-          printf '{"version": "%s", "commit": "%s"}\n' "$VERSION" "${GITHUB_SHA::7}" > dist/version.json
+          cp dist/bouse.exe "dist/bouse-$VERSION.exe"
+          printf '{"version": "%s", "file": "bouse-%s.exe", "commit": "%s"}\n' "$VERSION" "$VERSION" "${GITHUB_SHA::7}" > dist/version.json
           cat dist/version.json
       - uses: actions/upload-artifact@v4
         with:
           name: bouse-windows
           path: |
-            dist/bouse.exe
+            dist/bouse-*.exe
             dist/version.json
       - name: Publish as the latest release
         shell: bash
@@ -68,7 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest dist/bouse.exe dist/version.json \
+          gh release create latest "dist/bouse-$VERSION.exe" dist/version.json dist/bouse.exe \
             --title "bouse $VERSION for Windows" \
-            --notes "Download **bouse.exe**, double-click it, and scan the QR code with your phone. That's it." \
+            --notes "Download **bouse-$VERSION.exe**, double-click it, and scan the QR code with your phone. That's it. Already have bouse? Click its tray icon and choose **Update**. (bouse.exe is the same program, kept for older copies' updater.)" \
             --latest

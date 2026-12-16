@@ -1,18 +1,18 @@
 """
-Checking for, and installing, a newer bouse.exe.
+Checking for, and installing, a newer bouse.
 
-Every build publishes bouse.exe plus version.json to the "latest" GitHub
-release. The tray app compares that with its own version and, if asked,
-swaps itself for the new exe and restarts.
+Every build publishes bouse-<version>.exe and version.json to the "latest"
+GitHub release (plus a plain bouse.exe, so older copies can still update).
+The tray app compares version.json with its own version and, if asked,
+downloads the new exe next to itself under its versioned name, starts it,
+and lets it remove the old one.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -20,8 +20,9 @@ from pathlib import Path
 from version import VERSION
 
 REPO = "SmaranKudapa/bouse"
-VERSION_URL = f"https://github.com/{REPO}/releases/latest/download/version.json"
-EXE_URL = f"https://github.com/{REPO}/releases/latest/download/bouse.exe"
+BASE = f"https://github.com/{REPO}/releases/latest/download"
+VERSION_URL = f"{BASE}/version.json"
+EXE_URL = f"{BASE}/bouse.exe"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 
 
@@ -33,7 +34,7 @@ def _parse(v: str) -> tuple[int, ...]:
 
 
 def latest() -> dict:
-    """{'version': '1.23', ...} from the newest release. Raises on failure."""
+    """{'version': '1.23', 'file': 'bouse-1.23.exe', ...} from the newest release. Raises on failure."""
     req = urllib.request.Request(VERSION_URL, headers={"User-Agent": "bouse-updater", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read().decode())
@@ -50,41 +51,48 @@ def can_self_update() -> bool:
     return getattr(sys, "frozen", False) and sys.platform == "win32"
 
 
-def download_new_exe() -> Path:
-    """Download the newest bouse.exe next to the running one."""
-    exe = Path(sys.executable)
-    tmp = exe.with_name("bouse.new.exe")
-    req = urllib.request.Request(EXE_URL, headers={"User-Agent": "bouse-updater"})
-    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+def download(info: dict, progress=None) -> Path:
+    """Download the new version next to the running one, named with its version."""
+    version = info["version"]
+    name = info.get("file") or f"bouse-{version}.exe"
+    dest = Path(sys.executable).with_name(name)
+    part = dest.with_suffix(".download")
+    req = urllib.request.Request(f"{BASE}/{name}", headers={"User-Agent": "bouse-updater"})
+    with urllib.request.urlopen(req, timeout=120) as r, open(part, "wb") as f:
+        total = int(r.headers.get("Content-Length") or 0)
+        done = 0
         while chunk := r.read(1 << 16):
             f.write(chunk)
-    with open(tmp, "rb") as f:
-        if f.read(2) != b"MZ" or tmp.stat().st_size < 1_000_000:  # not a Windows program
-            tmp.unlink(missing_ok=True)
-            raise RuntimeError("the download didn't look like bouse.exe")
-    return tmp
+            done += len(chunk)
+            if progress and total:
+                progress(done / total)
+    with open(part, "rb") as f:
+        if f.read(2) != b"MZ" or part.stat().st_size < 1_000_000:  # not a Windows program
+            part.unlink(missing_ok=True)
+            raise RuntimeError("the download didn't look like bouse")
+    part.replace(dest)
+    return dest
 
 
-def swap_and_restart(new_exe: Path) -> None:
-    """Windows won't overwrite a running exe, but it will rename one: move the
-    old exe aside, put the new one in its place, and start it."""
-    exe = Path(sys.executable)
-    old = exe.with_name("bouse.old.exe")
-    old.unlink(missing_ok=True)
-    os.replace(exe, old)
-    os.replace(new_exe, exe)
+def launch(new_exe: Path) -> None:
+    """Start the new version and tell it which old file to clean up."""
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen([str(exe), "--updated"], creationflags=flags, close_fds=True)
+    subprocess.Popen([str(new_exe), "--updated", "--old", sys.executable], creationflags=flags, close_fds=True)
 
 
-def clean_up_after_update() -> None:
-    """Called at startup: remove the previous exe left behind by an update."""
-    if not getattr(sys, "frozen", False):
+def remove_old_version(argv: list[str]) -> None:
+    """Called at startup after an update: delete the previous exe."""
+    if "--old" not in argv:
         return
-    old = Path(sys.executable).with_name("bouse.old.exe")
-    for _ in range(20):  # the old process may take a moment to exit
+    try:
+        old = Path(argv[argv.index("--old") + 1])
+    except IndexError:
+        return
+    if not old.exists() or old.resolve() == Path(sys.executable).resolve():
+        return
+    for _ in range(30):  # the old version may take a moment to exit
         try:
-            old.unlink(missing_ok=True)
+            old.unlink()
             return
         except OSError:
             time.sleep(0.5)

@@ -13,11 +13,11 @@ No app to install on your phone. No Bluetooth. No account.</p>
 
 ## Three steps. That's it.
 
-1. **[Download bouse.exe](https://github.com/SmaranKudapa/bouse/releases/latest/download/bouse.exe)** and double-click it.
+1. **[Download bouse](https://github.com/SmaranKudapa/bouse/releases/latest)** (the `bouse-<version>.exe` file) and double-click it.
 2. **Scan the QR code** that pops up with your phone's camera.
 3. **Your phone is a mouse.** And a remote. And a trackpad. And a window to your screen.
 
-bouse then lives in your system tray and starts when you log in, so next time you just open it on your phone. Add it to your Home Screen and it opens like an app.
+bouse then lives in your system tray and starts when you log in, so next time you just open it on your phone. When there's a new version, the tray menu says so, and one click updates it. Add it to your Home Screen and it opens like an app.
 
 ---
 

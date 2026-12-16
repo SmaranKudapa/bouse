@@ -9,8 +9,10 @@ again, to turn auto-start off, or to quit.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -93,6 +95,79 @@ def already_running() -> bool:
         return False
 
 
+def running_version() -> str | None:
+    """Version of the bouse already running, or None if it's too old to say."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/about", timeout=2) as r:
+            return json.loads(r.read().decode()).get("version")
+    except Exception:
+        return None
+
+
+def other_bouse_processes() -> list[tuple[int, str]]:
+    """(pid, exe path) of other running bouse programs (Windows)."""
+    if sys.platform != "win32":
+        return []
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'bouse*.exe' } | "
+          "Select-Object ProcessId, ExecutablePath | ConvertTo-Json -Compress")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                             timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
+        rows = json.loads(out) if out else []
+    except Exception:
+        return []
+    if isinstance(rows, dict):
+        rows = [rows]
+    # Our own exe runs as two processes (a launcher and the app): skip both.
+    mine = {os.getpid(), os.getppid()}
+    me = os.path.normcase(os.path.abspath(sys.executable))
+    found = []
+    for r in rows:
+        pid, path = r.get("ProcessId"), r.get("ExecutablePath") or ""
+        if pid in mine or (path and os.path.normcase(os.path.abspath(path)) == me):
+            continue
+        found.append((pid, path))
+    return found
+
+
+def take_over_from_older() -> list[str]:
+    """Close the older bouse that's running. Returns its exe path(s) to clean up."""
+    old = other_bouse_processes()
+    try:  # ask nicely first (bouse 1.19 and newer understand this)
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/quit", data=b"", method="POST"), timeout=2)
+    except Exception:
+        pass
+    for _ in range(16):
+        if not already_running():
+            break
+        time.sleep(0.5)
+    if already_running():  # older versions don't know /quit: close them directly
+        for pid, _ in old:
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        for _ in range(20):
+            if not already_running():
+                break
+            time.sleep(0.5)
+    return sorted({p for _, p in old if p})
+
+
+def remove_files_later(paths: list[str]) -> None:
+    """Delete old bouse exes once their processes have fully exited."""
+    me = os.path.normcase(os.path.abspath(sys.executable))
+    for p in paths:
+        path = Path(p)
+        if os.path.normcase(os.path.abspath(path)) == me or not path.name.lower().startswith("bouse"):
+            continue
+        for _ in range(30):
+            try:
+                path.unlink(missing_ok=True)
+                logging.info("Removed the old version: %s", path)
+                break
+            except OSError:
+                time.sleep(0.5)
+
+
 def open_connect_page() -> None:
     webbrowser.open(f"http://127.0.0.1:{PORT}/connect")
 
@@ -108,15 +183,33 @@ def main() -> None:
     import updates
     from version import VERSION
     just_updated = "--updated" in sys.argv
+    replaced: list[str] = []
     if just_updated:
-        updates.clean_up_after_update()
         for _ in range(20):  # wait for the old version to let go of the port
             if not already_running():
                 break
             time.sleep(0.5)
-    elif already_running():  # double-clicked again: just show the QR code
-        open_connect_page()
-        return
+    elif already_running():
+        theirs = running_version()
+        if VERSION != "dev" and (theirs is None or updates.is_newer(VERSION, theirs)):
+            # A newer bouse was opened: replace the old one, tray icon and all.
+            replaced = take_over_from_older()
+            just_updated = True
+        else:  # same version double-clicked again: just show the QR code
+            open_connect_page()
+            return
+
+    if just_updated:
+        # The new version lives at a new path (bouse-<version>.exe): point
+        # start-at-login at it and remove the old file.
+        try:
+            if autostart_enabled():
+                set_autostart(True)
+        except Exception:
+            logging.exception("Couldn't update start-at-login")
+        threading.Thread(target=updates.remove_old_version, args=(sys.argv,), daemon=True).start()
+        if replaced:
+            threading.Thread(target=remove_files_later, args=(replaced,), daemon=True).start()
 
     bouse = server.Bouse(port=PORT)
     loop = asyncio.new_event_loop()
@@ -145,7 +238,7 @@ def main() -> None:
     from PIL import Image
 
     # ---- updates ---------------------------------------------------------- #
-    upd = {"state": "dev" if VERSION == "dev" else "checking", "latest": None}
+    upd = {"state": "dev" if VERSION == "dev" else "checking", "latest": None, "info": None, "pct": 0}
 
     def status_text(_item=None) -> str:
         return {
@@ -153,7 +246,7 @@ def main() -> None:
             "checking": "Checking for updates…",
             "current": "Up to date",
             "available": f"Update to {upd['latest']}",
-            "installing": f"Updating to {upd['latest']}…",
+            "installing": f"Downloading bouse {upd['latest']}… {upd['pct']}%",
             "error": "Couldn't check for updates (click to retry)",
             "failed": "Update failed: click to download it yourself",
         }[upd["state"]]
@@ -168,6 +261,7 @@ def main() -> None:
         upd["state"] = "checking"; refresh(icon)
         try:
             info = updates.latest()
+            upd["info"] = info
             upd["latest"] = info.get("version")
             was = upd["state"]
             upd["state"] = "available" if updates.is_newer(upd["latest"]) else "current"
@@ -200,11 +294,16 @@ def main() -> None:
             webbrowser.open(updates.EXE_URL)
 
     def install(icon) -> None:
+        def progress(frac: float) -> None:
+            pct = int(frac * 100)
+            if pct != upd["pct"] and pct % 5 == 0:
+                upd["pct"] = pct; refresh(icon)
         try:
-            new_exe = updates.download_new_exe()
-            loop.call_soon_threadsafe(stop.set)   # free the port for the new version
+            upd["pct"] = 0; refresh(icon)
+            new_exe = updates.download(upd["info"], progress)  # saved as bouse-<version>.exe
+            loop.call_soon_threadsafe(stop.set)                 # free the port for the new version
             server_thread.join(timeout=5)
-            updates.swap_and_restart(new_exe)
+            updates.launch(new_exe)
             icon.stop()
         except Exception:
             logging.exception("Update failed")
@@ -217,6 +316,14 @@ def main() -> None:
     def quit_app(icon, item) -> None:
         loop.call_soon_threadsafe(stop.set)
         icon.stop()
+
+    def step_aside() -> None:  # a newer bouse is taking over
+        loop.call_soon_threadsafe(stop.set)
+        try:
+            icon.stop()
+        except Exception:
+            pass
+    bouse.on_quit = step_aside
 
     image = Image.open(server.STATIC / "icon-512.png").resize((64, 64))
     menu = pystray.Menu(
