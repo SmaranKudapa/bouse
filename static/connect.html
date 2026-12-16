@@ -7,11 +7,11 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
   @font-face { font-family: "Instrument Sans"; src: url("/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-  :root { --ink: #000; --seam: #262626; --mute: #8c8c8c; --paper: #fff; --ease: cubic-bezier(.22,1,.36,1); color-scheme: dark; }
+  :root { --ink: #000; --seam: #000; --mute: #666; --paper: #fff; --ease: cubic-bezier(.22,1,.36,1); color-scheme: light; }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 40px 24px;
-    background: var(--ink); color: var(--paper);
+    background: var(--paper); color: var(--ink);
     font: 400 16px/1.55 "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
@@ -23,23 +23,23 @@
   main > :nth-child(5) { animation-delay: .28s; }
   @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
   .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 36px; }
-  .brand img { width: 40px; height: 40px; border-radius: 10px; }
+  .brand img { width: 40px; height: 40px; border: 2px solid var(--ink); }
   .brand b { font-size: 22px; font-weight: 600; letter-spacing: -.03em; }
   h1 { font-size: 34px; line-height: 1.1; letter-spacing: -.035em; font-weight: 600; margin: 0 0 10px; }
   p { margin: 0; color: var(--mute); }
   .qr {
-    position: relative; margin: 30px 0; padding: 22px; background: var(--paper); border-radius: 26px;
+    position: relative; margin: 30px 0; padding: 18px; background: var(--paper); border: 6px solid var(--ink);
     width: 100%; aspect-ratio: 1; display: grid; place-items: center;
   }
   .qr::after { /* a slow scan line, just for fun */
-    content: ""; position: absolute; left: 22px; right: 22px; top: 22px; height: 2px; border-radius: 2px;
+    content: ""; position: absolute; left: 18px; right: 18px; top: 18px; height: 2px;
     background: rgba(0,0,0,.22); animation: scan 3.2s ease-in-out infinite;
   }
   @keyframes scan { 0%, 100% { transform: translateY(0); opacity: 0; } 10%, 90% { opacity: 1; } 50% { transform: translateY(calc(min(420px, 100vw - 48px) - 46px)); } }
   .qr svg { width: 100%; height: 100%; }
   .qr path { fill: #000; }
-  .alt { padding-top: 20px; border-top: 1px solid var(--seam); font-size: 14px; }
-  .alt code { color: var(--paper); font: 500 14px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .alt { padding-top: 20px; border-top: 6px solid var(--ink); font-size: 14px; }
+  .alt code { color: var(--ink); font: 500 14px ui-monospace, "Cascadia Mono", Consolas, monospace; }
   body:not(.cloud-mode) .cloud, body.cloud-mode .local { display: none; }
   @media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; } }
 </style>

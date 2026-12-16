@@ -20,7 +20,7 @@ bouse then lives in your system tray and starts when you log in, so next time yo
 
 ## What your phone becomes
 
-The whole screen is a mouse, seen from above: **left and right buttons** at the top, a **scroll wheel** between them, and a **palm** below. Tap the gear in the corner for everything else.
+The whole screen is a mouse, drawn as three white boxes: **left and right buttons** on top with a **scroll wheel** between them, and the **palm** below. Tap the gear in the corner for everything else.
 
 | | |
 |---|---|
@@ -36,7 +36,7 @@ The phone page lives on the web at [bouse-sigma.vercel.app](https://bouse-sigma.
 
 To set that connection up, the two sides swap one short "hello" message through [ntfy.sh](https://ntfy.sh), a free public relay. That message is encrypted with a key that only exists in your QR code, so the relay only ever sees scrambled text. After that, every tap and movement goes straight from your phone to your laptop, never through a server.
 
-Everything is black and white, animated, and set in [Instrument Sans](https://github.com/Instrument/instrument-sans).
+Everything is white boxes and black bars, animated, and set in [Instrument Sans](https://github.com/Instrument/instrument-sans).
 
 ## Good to know
 
