@@ -39,7 +39,7 @@ Point your phone at the screen and the pointer follows. **Present slides from ac
 
 Slide to move, tap to click, two fingers to scroll, pinch to zoom.
 
-## Live view: see your screen, tap to click
+## Live view: control your screen from your phone
 
 <img src="docs/live.png" alt="A phone held sideways showing the laptop's screen live, with a tap on a chart">
 
