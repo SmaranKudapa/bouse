@@ -160,17 +160,25 @@ class CloudAgent:
         pc = RTCPeerConnection(RTCConfiguration(iceServers=[RTCIceServer(urls=STUN)]))
         self.peers.add(pc)
 
+        # Two channels from the phone: "bouse" (reliable: clicks, keys) and
+        # "fast" (unordered, never resent: pointer movement, where a late
+        # update is worse than a missing one).
         @pc.on("datachannel")
         def on_channel(channel) -> None:
-            log.info("Phone connected (cloud)")
-            channel.send(json.dumps({"t": "auth", "ok": True, "host": socket.gethostname(), "os": sys.platform}))
+            if channel.label == "bouse":
+                log.info("Phone connected (cloud)")
+                channel.send(json.dumps({"t": "auth", "ok": True, "host": socket.gethostname(), "os": sys.platform}))
 
             @channel.on("message")
             def on_message(data) -> None:
                 if not isinstance(data, str):
                     return
                 try:
-                    self.handle(self.ctl, json.loads(data))
+                    msg = json.loads(data)
+                    if msg.get("t") == "ping":  # the phone measuring response time
+                        channel.send(json.dumps({"t": "pong", "id": msg.get("id")}))
+                        return
+                    self.handle(self.ctl, msg)
                 except (ValueError, TypeError, KeyError, AttributeError):
                     pass
                 except Exception:
@@ -178,7 +186,8 @@ class CloudAgent:
 
             @channel.on("close")
             def on_close() -> None:
-                self.ctl.release_all()
+                if channel.label == "bouse":
+                    self.ctl.release_all()
 
         @pc.on("connectionstatechange")
         async def on_state() -> None:

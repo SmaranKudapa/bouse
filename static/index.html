@@ -371,6 +371,38 @@
   .lede { margin: 6px 0 0; color: var(--mute); font-size: 15px; }
   #setup-err { min-height: 22px; margin: 10px 0 0; font-size: 14px; font-weight: 600; }
 
+  /* ---- settings: pictures over words ------------------------------------ */
+  .meter {
+    display: grid; grid-template-columns: auto auto 1fr; grid-template-rows: auto auto; align-items: end; column-gap: 16px;
+    margin: 12px 0 8px; padding: 16px; background: var(--ink); color: var(--paper);
+  }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 28px; grid-row: 1 / 3; align-self: center; }
+  .bars i { width: 6px; background: var(--paper); opacity: .25; transition: opacity .3s; }
+  .bars i:nth-child(1) { height: 20%; } .bars i:nth-child(2) { height: 40%; } .bars i:nth-child(3) { height: 60%; }
+  .bars i:nth-child(4) { height: 80%; } .bars i:nth-child(5) { height: 100%; }
+  .bars i.on { opacity: 1; }
+  .ms { grid-row: 1 / 3; display: flex; align-items: baseline; gap: 4px; }
+  .ms b { font-size: 40px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ms span { font-size: 15px; opacity: .7; }
+  .spark { width: 100%; height: 30px; }
+  .spark polyline { fill: none; stroke: var(--paper); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .meter-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .7; text-align: right; }
+  .set { padding: 16px 0; border-bottom: 1px solid var(--rule); }
+  .set-label { display: block; font-size: 12px; font-weight: 600; color: var(--mute); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 10px; }
+  .slider { display: flex; align-items: center; gap: 10px; }
+  .slider svg { width: 24px; height: 24px; display: block; }
+  .slider input { flex: 1; margin: 0; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--bar); background: var(--ink); border: var(--bar) solid var(--ink); }
+  .tiles.three { grid-template-columns: repeat(3, 1fr); }
+  .tiles.four { grid-template-columns: 1fr 1fr; }
+  .tile { position: relative; display: block; padding: 0; border: 0; background: var(--paper); color: var(--ink); cursor: pointer; }
+  .tile input { position: absolute; opacity: 0; pointer-events: none; }
+  .tile > span { display: grid; justify-items: center; gap: 6px; padding: 14px 6px 12px; font-size: 14px; font-weight: 600; transition: background .2s, color .2s; }
+  .tile svg { width: 44px; height: 30px; }
+  .tile input:checked + span, .tile.toggle[aria-pressed="true"] > span { background: var(--ink); color: var(--paper); }
+  .tile input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: -6px; }
+  .tile:active > span { transform: scale(.97); }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
@@ -458,77 +490,81 @@
 
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog" class="sheet">
-    <div class="grab" aria-hidden="true"></div>
     <div class="sheet-head">
       <h2 id="settings-title">Settings</h2>
       <button class="icon-btn" value="close" aria-label="Close settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
-    <h3>Appearance</h3>
-    <div class="row">
-      <label>Theme</label>
-      <div class="choice" role="radiogroup" aria-label="Theme">
-        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
-        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+
+    <div class="meter" role="group" aria-label="Response time">
+      <div class="bars" id="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="ms"><b id="ms">–</b><span>ms</span></div>
+      <svg class="spark" id="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points=""/></svg>
+      <span class="meter-label" id="meter-label">Response time</span>
+    </div>
+
+    <div class="set">
+      <span class="set-label" id="l-sens">Sensitivity</span>
+      <div class="slider"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7l5 5-5 5"/></svg></span><input type="range" id="s-sens" min="0.4" max="2.5" step="0.05" aria-labelledby="l-sens"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l5 5-5 5M10 7l5 5-5 5M16 7l5 5-5 5"/></svg></span></div>
+    </div>
+    <div class="set">
+      <span class="set-label" id="l-scroll">Scroll speed</span>
+      <div class="slider"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="8" y="3" width="8" height="18"/><path d="M10 12h4"/></svg></span><input type="range" id="s-scroll" min="0.3" max="3" step="0.05" aria-labelledby="l-scroll"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="8" y="3" width="8" height="18"/><path d="M10 7h4M10 10h4M10 13h4M10 16h4"/></svg></span></div>
+    </div>
+
+    <div class="set">
+      <span class="set-label">Scroll direction</span>
+      <div class="tiles" role="radiogroup" aria-label="Scroll direction">
+        <label class="tile"><input type="radio" name="natural" value="1"><span>
+          <svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="22" r="4" fill="currentColor" stroke="none"/><path d="M13 16V5M9 9l4-4 4 4"/><rect x="28" y="4" width="14" height="24"/><path d="M35 22V10M31 14l4-4 4 4"/></svg>
+          Natural</span></label>
+        <label class="tile"><input type="radio" name="natural" value="0"><span>
+          <svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="22" r="4" fill="currentColor" stroke="none"/><path d="M13 16V5M9 9l4-4 4 4"/><rect x="28" y="4" width="14" height="24"/><path d="M35 10v12M31 18l4 4 4-4"/></svg>
+          Reverse</span></label>
       </div>
     </div>
-    <h3>Air and desk</h3>
-    <div class="row">
-      <label for="s-airSpeed">Air pointing speed <output id="o-airSpeed"></output></label>
-      <input type="range" id="s-airSpeed" min="6" max="80" step="1">
-    </div>
-    <div class="row">
-      <label for="s-deskSpeed">Desk speed <output id="o-deskSpeed"></output></label>
-      <input type="range" id="s-deskSpeed" min="0.3" max="4" step="0.1">
-      <small>Desk mode works out movement from the accelerometer, so it’s rougher than a real mouse. Short, deliberate slides work best.</small>
-    </div>
-    <div class="row">
-      <label for="s-clutch">Only move while touching the palm <span class="switch"><input type="checkbox" id="s-clutch"><span></span></span></label>
-      <small>Lift your thumb or palm to reposition without moving the pointer.</small>
-    </div>
-    <div class="row">
-      <label for="s-invX">Flip left and right <span class="switch"><input type="checkbox" id="s-invX"><span></span></span></label>
-    </div>
-    <div class="row">
-      <label for="s-invY">Flip up and down <span class="switch"><input type="checkbox" id="s-invY"><span></span></span></label>
-    </div>
-    <h3>Touch</h3>
-    <div class="row">
-      <label for="s-speed">Pointer speed <output id="o-speed"></output></label>
-      <input type="range" id="s-speed" min="0.5" max="5" step="0.1">
-    </div>
-    <div class="row">
-      <label for="s-accel">Acceleration <output id="o-accel"></output></label>
-      <input type="range" id="s-accel" min="0" max="3" step="0.1">
-      <small>How much faster the pointer goes on quick movements.</small>
-    </div>
-    <div class="row">
-      <label for="s-tap">Tap to click <span class="switch"><input type="checkbox" id="s-tap"><span></span></span></label>
-    </div>
-    <h3>Scrolling and zoom</h3>
-    <div class="row">
-      <label for="s-scroll">Scroll speed <output id="o-scroll"></output></label>
-      <input type="range" id="s-scroll" min="0.2" max="4" step="0.1">
-    </div>
-    <div class="row">
-      <label for="s-zoom">Pinch zoom speed <output id="o-zoom"></output></label>
-      <input type="range" id="s-zoom" min="0.3" max="3" step="0.1">
-      <small>Pinch the palm to zoom. On Windows that’s Ctrl + scroll; on a Mac, ⌘+ and ⌘−.</small>
-    </div>
-    <div class="row">
-      <label for="s-natural">Natural two-finger scrolling <span class="switch"><input type="checkbox" id="s-natural"><span></span></span></label>
-      <small>Content follows your fingers, like on a phone. The wheels always scroll like a mouse wheel.</small>
-    </div>
-    <div class="row">
-      <label>Side scroll wheel</label>
-      <div class="choice" role="radiogroup" aria-label="Side scroll wheel">
-        <label><input type="radio" name="side" value="off"><span>Off</span></label>
-        <label><input type="radio" name="side" value="left"><span>Left</span></label>
-        <label><input type="radio" name="side" value="right"><span>Right</span></label>
+
+    <div class="set">
+      <span class="set-label">Options</span>
+      <div class="tiles four">
+        <button type="button" class="tile toggle" data-key="tap" aria-pressed="false"><span>
+          <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="16" r="5" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="11" stroke-dasharray="3 4"/></svg>
+          Tap clicks</span></button>
+        <button type="button" class="tile toggle" data-key="clutch" aria-pressed="false"><span>
+          <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="16" r="9"/><path d="M16 3v6M16 23v6M3 16h6M23 16h6"/><circle cx="16" cy="16" r="2.5" fill="currentColor" stroke="none"/></svg>
+          Hold to aim</span></button>
+        <button type="button" class="tile toggle" data-key="invX" aria-pressed="false"><span>
+          <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h22M22 7l5 5-5 5M27 20H5M10 15l-5 5 5 5"/></svg>
+          Flip ←→</span></button>
+        <button type="button" class="tile toggle" data-key="invY" aria-pressed="false"><span>
+          <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 27V5M7 10l5-5 5 5M20 5v22M15 22l5 5 5-5"/></svg>
+          Flip ↑↓</span></button>
       </div>
-      <small>A tall wheel along the edge of the screen, for long scrolls.</small>
     </div>
+
+    <div class="set">
+      <span class="set-label">Side wheel</span>
+      <div class="tiles three" role="radiogroup" aria-label="Side wheel">
+        <label class="tile"><input type="radio" name="side" value="off"><span>
+          <svg viewBox="0 0 32 40" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="3" width="18" height="34"/></svg>Off</span></label>
+        <label class="tile"><input type="radio" name="side" value="left"><span>
+          <svg viewBox="0 0 32 40" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="3" width="18" height="34"/><path d="M8 3v34" stroke-width="6"/></svg>Left</span></label>
+        <label class="tile"><input type="radio" name="side" value="right"><span>
+          <svg viewBox="0 0 32 40" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="3" width="18" height="34"/><path d="M24 3v34" stroke-width="6"/></svg>Right</span></label>
+      </div>
+    </div>
+
+    <div class="set">
+      <span class="set-label">Theme</span>
+      <div class="tiles" role="radiogroup" aria-label="Theme">
+        <label class="tile"><input type="radio" name="theme" value="light"><span>
+          <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="16" r="6"/><path d="M16 2v4M16 26v4M2 16h4M26 16h4M6 6l3 3M23 23l3 3M26 6l-3 3M9 23l-3 3"/></svg>Light</span></label>
+        <label class="tile"><input type="radio" name="theme" value="dark"><span>
+          <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M20 4a12 12 0 1 0 8 19A10 10 0 0 1 20 4z"/></svg>Dark</span></label>
+      </div>
+    </div>
+
     <button type="button" class="ghost" id="forget">Forget this laptop</button>
   </form>
 </dialog>
@@ -582,38 +618,36 @@
   window.addEventListener("hashchange", () => location.reload()); // a new QR scanned while open
 
   // ------------------------------------------------------------------ settings
-  const DEFAULTS = { speed: 1.8, accel: 1.2, scroll: 1, zoom: 1, deskSpeed: 1, side: "off", theme: "light", natural: true, tap: true, airSpeed: 28, clutch: true, invX: false, invY: false };
+  const DEFAULTS = { sens: 1, accel: 1.2, scroll: 1, side: "off", theme: "light", natural: true, tap: true, clutch: true, invX: false, invY: false };
   const cfg = Object.assign({}, DEFAULTS, store.get("cfg", {}));
-  const fmt = { speed: (v) => v.toFixed(1) + "×", accel: (v) => v.toFixed(1), scroll: (v) => v.toFixed(1) + "×", zoom: (v) => v.toFixed(1) + "×", airSpeed: (v) => String(v), deskSpeed: (v) => v.toFixed(1) + "×" };
-  for (const k of Object.keys(fmt)) {
-    const el = $("#s-" + k), out = $("#o-" + k);
-    el.value = cfg[k]; out.textContent = fmt[k](cfg[k]);
-    el.addEventListener("input", () => { cfg[k] = +el.value; out.textContent = fmt[k](cfg[k]); store.set("cfg", cfg); });
-  }
-  for (const k of ["natural", "tap", "clutch", "invX", "invY"]) {
+  const save = () => store.set("cfg", cfg);
+  for (const k of ["sens", "scroll"]) {
     const el = $("#s-" + k);
-    el.checked = cfg[k];
-    el.addEventListener("change", () => { cfg[k] = el.checked; store.set("cfg", cfg); updateHint(); updateAiming(); });
+    el.value = cfg[k];
+    el.addEventListener("input", () => { cfg[k] = +el.value; save(); });
   }
-  for (const r of document.querySelectorAll('input[name="side"]')) {
-    r.checked = r.value === cfg.side;
-    r.addEventListener("change", () => { cfg.side = r.value; store.set("cfg", cfg); applySide(); });
+  for (const t of document.querySelectorAll(".tile.toggle")) {
+    const k = t.dataset.key;
+    t.setAttribute("aria-pressed", String(!!cfg[k]));
+    t.addEventListener("click", () => { cfg[k] = !cfg[k]; t.setAttribute("aria-pressed", String(cfg[k])); save(); updateHint(); updateAiming(); });
   }
-  for (const r of document.querySelectorAll('input[name="theme"]')) {
-    r.checked = r.value === cfg.theme;
-    r.addEventListener("change", () => { cfg.theme = r.value; store.set("cfg", cfg); applyTheme(); });
+  const radios = { natural: (v) => v === "1", side: (v) => v, theme: (v) => v };
+  for (const [name, parse] of Object.entries(radios)) {
+    for (const r of document.querySelectorAll(`input[name="${name}"]`)) {
+      r.checked = parse(r.value) === cfg[name];
+      r.addEventListener("change", () => { cfg[name] = parse(r.value); save(); applyTheme(); applySide(); });
+    }
   }
   function applyTheme() {
     const dark = cfg.theme === "dark";
     document.body.classList.toggle("dark", dark);
     document.querySelector('meta[name="theme-color"]').content = dark ? "#000000" : "#ffffff";
   }
-  applyTheme();
   function applySide() {
     document.body.classList.toggle("side-left", cfg.side === "left");
     document.body.classList.toggle("side-right", cfg.side === "right");
   }
-  applySide();
+  applyTheme(); applySide();
   const sheet = $("#settings");
   for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
   $("#forget").addEventListener("click", () => { sheet.close(); store.del("code"); store.del("key"); closeLink(); showPairing(""); });
@@ -638,6 +672,9 @@
   const kbdCorner = $("#kbd-corner"), statusText = $("#status-text");
 
   function send(obj) { if (link && authed) link.send(JSON.stringify(obj)); }
+  // Movement goes on the fast lane: unordered and never resent, because a
+  // late pointer update is worse than a missing one.
+  function sendFast(obj) { if (link && authed) (link.sendFast || link.send)(JSON.stringify(obj)); }
   function setDot(state) {
     kbdCorner.dataset.state = state;
     kbdCorner.setAttribute("aria-label", "Keyboard" + (state === "on" ? "" : state === "wait" ? " (connecting)" : " (not connected)"));
@@ -657,6 +694,7 @@
 
   function onLinkMessage(raw, thisLink) {
     let m; try { m = JSON.parse(raw); } catch { return; }
+    if (m.t === "pong") return onPong(m.id);
     if (m.t !== "auth" || link !== thisLink) return;
     if (m.ok) {
       authed = true; retry = 0;
@@ -742,9 +780,10 @@
   async function connectCloud() {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] });
     const ctl = new AbortController();
-    let ch = null, done = false;
+    let ch = null, fast = null, done = false;
     const l = {
       send: (d) => ch && ch.readyState === "open" && ch.send(d),
+      sendFast: (d) => { const c = fast && fast.readyState === "open" ? fast : ch; if (c && c.readyState === "open") c.send(d); },
       close: () => { done = true; ctl.abort(); try { ch && ch.close(); } catch {} pc.close(); },
     };
     link = l;
@@ -755,6 +794,8 @@
       const topic = await topicFor(raw);
       ch = pc.createDataChannel("bouse", { ordered: true });
       ch.onmessage = (ev) => onLinkMessage(ev.data, l);
+      fast = pc.createDataChannel("fast", { ordered: false, maxRetransmits: 0 });
+      fast.onmessage = (ev) => onLinkMessage(ev.data, l);
       ch.onclose = () => fail();
       pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) fail(); };
 
@@ -816,6 +857,47 @@
     try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => (wakeLock = null)); } } catch {}
   }
 
+  // ------------------------------------------------------------------ response time
+  // Ping the laptop and time the reply: every second while Settings is open,
+  // every few seconds otherwise.
+  const pings = new Map(), rtts = [];
+  let pingId = 0;
+  function ping() {
+    if (!authed) return;
+    const id = ++pingId; pings.set(id, performance.now());
+    sendFast({ t: "ping", id });
+    for (const [k, t] of pings) if (performance.now() - t > 5000) pings.delete(k);
+  }
+  function onPong(id) {
+    const t = pings.get(id); if (t == null) return;
+    pings.delete(id);
+    rtts.push(performance.now() - t); if (rtts.length > 30) rtts.shift();
+    paintMeter();
+  }
+  function paintMeter() {
+    if (!authed || !rtts.length) {
+      $("#ms").textContent = "–"; $("#meter-label").textContent = authed ? "Measuring…" : "Not connected";
+      document.querySelectorAll("#bars i").forEach((b) => b.classList.remove("on"));
+      return;
+    }
+    const recent = rtts.slice(-5).slice().sort((a, b) => a - b);
+    const ms = Math.round(recent[Math.floor(recent.length / 2)]); // median of the last few
+    $("#ms").textContent = ms;
+    const level = ms <= 15 ? 5 : ms <= 30 ? 4 : ms <= 60 ? 3 : ms <= 120 ? 2 : 1;
+    $("#meter-label").textContent = ["", "Slow", "Okay", "Good", "Fast", "Instant"][level];
+    document.querySelectorAll("#bars i").forEach((b, i) => b.classList.toggle("on", i < level));
+    const max = Math.max(40, ...rtts);
+    $("#spark polyline").setAttribute("points", rtts.map((v, i) => `${(i / Math.max(1, rtts.length - 1)) * 100},${28 - (v / max) * 26}`).join(" "));
+  }
+  let pingTimer = 0;
+  function schedulePings() {
+    clearInterval(pingTimer);
+    pingTimer = setInterval(ping, sheet.open ? 1000 : 4000);
+  }
+  sheet.addEventListener("close", schedulePings);
+  $("#settings-btn").addEventListener("click", () => { paintMeter(); schedulePings(); ping(); });
+  schedulePings();
+
   // ------------------------------------------------------------------ HTTPS upgrade (local only)
   // If this phone already trusts bouse's certificate, hop to the secure address,
   // where the motion sensors are available. Settings and the code come along.
@@ -865,12 +947,13 @@
     if (mx || my) {
       // In desk mode the mouse-pad texture slides the other way, like a real pad under the phone.
       if (mode === "desk") { gridX = (gridX - mx * 0.25) % 18; gridY = (gridY - my * 0.25) % 18; grid.style.transform = `translate(${gridX}px, ${gridY}px)`; }
-      send({ t: "m", x: +mx.toFixed(2), y: +my.toFixed(2) }); mx = my = 0;
+      sendFast({ t: "m", x: +mx.toFixed(2), y: +my.toFixed(2) }); mx = my = 0;
     }
-    if (sx || sy) { send({ t: "s", x: +sx.toFixed(3), y: +sy.toFixed(3) }); sx = sy = 0; }
-    if (zz) { send({ t: "z", v: +zz.toFixed(3) }); zz = 0; }
+    if (sx || sy) { sendFast({ t: "s", x: +sx.toFixed(3), y: +sy.toFixed(3) }); sx = sy = 0; }
+    if (zz) { sendFast({ t: "z", v: +zz.toFixed(3) }); zz = 0; }
   }
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(flush); };
+  // Send right away rather than waiting for the next screen frame (saves up to 16 ms).
+  const schedule = flush;
   let freezeUntil = 0; // briefly ignore motion so pressing a button doesn't jolt the pointer
   const freeze = (ms) => { freezeUntil = Math.max(freezeUntil, performance.now() + ms); };
 
@@ -898,8 +981,9 @@
     if (MOTION()) {
       if (motionState === "denied") { text = "Safari blocked motion access. Reload the page and tap Allow."; must = true; }
       else if (motionState !== "on") { text = `Tap here to start ${mode === "air" ? "air" : "desk"} mode`; must = true; }
+      else if (hint.dataset.nosensor) { text = "No motion data from this phone. Reload the page and tap Allow."; must = true; }
       else if (mode === "air") text = cfg.clutch ? "Hold your thumb here and point at the screen" : "Point at the screen to move";
-      else text = cfg.clutch ? "Lay the phone flat, rest your palm here, and slide" : "Lay the phone flat and slide it like a mouse";
+      else text = "Lay the phone flat and slide it around like a mouse";
     } else {
       text = "Slide to move · tap to click<br>Two fingers to scroll · pinch to zoom";
     }
@@ -942,8 +1026,17 @@
   // remote or upright like a pointer.
   const up = [0, 0, 1];
   let lastMotion = 0;
+  let lastMotionEvent = 0;
+  setInterval(() => {
+    const quiet = MOTION() && motionState === "on" && performance.now() - lastMotionEvent > 2000;
+    if (quiet !== !!hint.dataset.nosensor) {
+      if (quiet) hint.dataset.nosensor = "1"; else delete hint.dataset.nosensor;
+      lastHint = ""; updateHint();
+    }
+  }, 1000);
   function onMotion(e) {
     const now = performance.now();
+    lastMotionEvent = now;
     const dt = lastMotion ? Math.min((now - lastMotion) / 1000, 0.05) : 0;
     lastMotion = now;
     const g = e.accelerationIncludingGravity;
@@ -968,60 +1061,68 @@
     const DEAD = 1.5; // deg/s: hides hand tremor
     const soft = (w) => { const a = Math.abs(w); return a < DEAD ? 0 : Math.sign(w) * (a - DEAD); };
     const boost = (w) => 1 + cfg.accel * 0.35 * Math.min(Math.abs(w) / 90, 2);
-    let dx = -soft(yaw) * dt * cfg.airSpeed * boost(yaw);
-    let dy = -soft(pitch) * dt * cfg.airSpeed * boost(pitch);
+    let dx = -soft(yaw) * dt * 28 * cfg.sens * boost(yaw);
+    let dy = -soft(pitch) * dt * 28 * cfg.sens * boost(pitch);
     if (cfg.invX) dx = -dx;
     if (cfg.invY) dy = -dy;
     if (dx || dy) { mx += dx; my += dy; schedule(); noteMoved(); }
   }
 
-  // ---- desk mode: slide the phone like a mouse. The accelerometer gives
-  // acceleration; integrating it gives velocity. Integration drifts, so velocity
-  // leaks away on its own and snaps to zero whenever the phone is still.
-  const desk = { vx: 0, vy: 0, fx: 0, fy: 0, still: 0, block: {} };
+  // ---- desk mode: slide the phone around like a mouse, hands free.
+  // The accelerometer gives acceleration; integrating it gives velocity, then
+  // distance. Integration drifts, so each slide is treated as one "stroke":
+  // velocity builds while you push, can't flip backwards while you brake,
+  // and snaps to zero the moment the phone is still.
+  const desk = { vx: 0, vy: 0, fx: 0, fy: 0, still: 0, block: {}, grav: null, liftUntil: 0 };
   function deskMotion(e, dt, now) {
-    const a = e.acceleration, g = e.accelerationIncludingGravity;
-    if (!dt || !a || a.x == null || !g || g.z == null) return;
-    const gn = Math.hypot(g.x, g.y, g.z);
-    const flat = gn > 5 && Math.abs(g.z) / gn > 0.94; // within ~20° of flat; lifting it tilts it
-    if (Math.abs(a.z || 0) > 1.5) desk.liftUntil = now + 250; // an up/down jolt: being lifted or set down
-    if (!flat || now < (desk.liftUntil || 0) || !deskActive(now)) { desk.vx = desk.vy = desk.fx = desk.fy = 0; return; }
+    const g = e.accelerationIncludingGravity;
+    if (!dt || !g || g.z == null) return;
+    // Some browsers leave out gravity-free acceleration; then subtract a
+    // slowly tracked gravity ourselves.
+    desk.grav = desk.grav ? desk.grav.map((v, i) => v + ([g.x, g.y, g.z][i] - v) * 0.04) : [g.x, g.y, g.z];
+    let a = e.acceleration;
+    if (!a || a.x == null) a = { x: g.x - desk.grav[0], y: g.y - desk.grav[1], z: g.z - desk.grav[2] };
+    const gn = Math.hypot(desk.grav[0], desk.grav[1], desk.grav[2]);
+    const flat = gn > 5 && Math.abs(desk.grav[2]) / gn > 0.9;        // within ~25° of lying flat
+    if (Math.abs(a.z || 0) > 3) desk.liftUntil = now + 200;          // picked up or set down
+    if (!flat || now < desk.liftUntil || !deskActive(now)) { desk.vx = desk.vy = desk.fx = desk.fy = 0; return; }
     // The spec says a flat, face-up phone reads z = +9.8; Safari reads -9.8.
-    // Whichever this browser does, apply the same sign to its acceleration.
-    const sign = g.z >= 0 ? 1 : -1;
-    desk.fx += (sign * a.x - desk.fx) * 0.5; // light smoothing against sensor noise
-    desk.fy += (sign * a.y - desk.fy) * 0.5;
+    // Whichever this browser does, give its acceleration the same sign.
+    const sign = desk.grav[2] >= 0 ? 1 : -1;
+    desk.fx += (sign * a.x - desk.fx) * 0.6; // light smoothing against sensor noise
+    desk.fy += (sign * a.y - desk.fy) * 0.6;
     const mag = Math.hypot(desk.fx, desk.fy);
-    if (mag < 0.18) desk.still += dt; else desk.still = 0;
-    if (desk.still > 0.07) { desk.vx = desk.vy = 0; desk.block = {}; return; }
-    const ax = mag < 0.18 ? 0 : desk.fx, ay = mag < 0.18 ? 0 : desk.fy;
-    const leak = Math.exp(-dt / 0.4);
-    // Braking shouldn't carry the pointer backwards: stop at zero instead of
-    // flipping direction, and ignore leftover braking for a moment.
+    const DEAD = 0.1; // m/s²: below this the phone counts as still
+    if (mag < DEAD) desk.still += dt; else desk.still = 0;
+    if (desk.still > 0.05) { desk.vx = desk.vy = 0; desk.block = {}; return; }
+    const ax = mag < DEAD ? 0 : desk.fx, ay = mag < DEAD ? 0 : desk.fy;
+    const leak = Math.exp(-dt / 0.5);
     const step = (axis, v, acc) => {
       const blk = desk.block[axis];
       if (blk && now < blk.until && Math.sign(acc) === -blk.dir) return 0;
       const n = (v + acc * dt) * leak;
-      if (v && Math.sign(n) !== Math.sign(v)) { desk.block[axis] = { dir: Math.sign(v), until: now + 220 }; return 0; }
+      if (v && Math.sign(n) !== Math.sign(v)) { desk.block[axis] = { dir: Math.sign(v), until: now + 200 }; return 0; }
       return n;
     };
     desk.vx = step("x", desk.vx, ax); // m/s
     desk.vy = step("y", desk.vy, ay);
-    const gain = 9000 * cfg.deskSpeed;  // pixels per metre of travel
+    const gain = 14000 * cfg.sens;       // pixels per metre of travel
     let dx = desk.vx * dt * gain;
     let dy = -desk.vy * dt * gain;       // phone's top edge = away from you = pointer up
     if (cfg.invX) dx = -dx;
     if (cfg.invY) dy = -dy;
-    if (dx || dy) { mx += dx; my += dy; schedule(); noteMoved(); }
+    if (dx || dy) { mx += dx; my += dy; schedule(); noteMoved(); deskMoved(now); }
   }
-  const holding = () => !cfg.clutch || pts.size > 0 || held.size > 0;
-  function deskActive(now) { return mode === "desk" && motionState === "on" && now >= freezeUntil && holding(); }
+  // Desk mode needs no touch at all: it moves whenever the phone slides.
+  function deskActive(now) { return mode === "desk" && motionState === "on" && now >= freezeUntil; }
+  let deskStrokeAt = 0;
+  function deskMoved(now) { if (now - deskStrokeAt > 600) used("desk"); deskStrokeAt = now; } // one use per slide
   function aimingNow(now) {
     if (mode !== "air" || motionState !== "on" || now < freezeUntil) return false;
     return !cfg.clutch || pts.size === 1 || held.size > 0;
   }
   function updateAiming() {
-    const on = motionState === "on" && ((mode === "air" && (!cfg.clutch || pts.size === 1 || held.size > 0)) || (mode === "desk" && holding()));
+    const on = motionState === "on" && ((mode === "air" && (!cfg.clutch || pts.size === 1 || held.size > 0)) || mode === "desk");
     document.body.classList.toggle("aiming", on);
   }
 
@@ -1086,7 +1187,7 @@
         for (const p of pts.values()) p.el.classList.add("dragging");
       }
       const v = Math.hypot(dx, dy) / dt; // CSS px per ms
-      const gain = cfg.speed * (1 + cfg.accel * Math.min(Math.max(v - 0.15, 0), 2.5));
+      const gain = 1.8 * cfg.sens * (1 + cfg.accel * Math.min(Math.max(v - 0.15, 0), 2.5));
       mx += dx * gain; my += dy * gain;
       schedule();
     } else if (count === 2) {
@@ -1108,7 +1209,7 @@
         sx += -dx * k * dir;
         schedule();
       } else if (g.two === "zoom") {
-        zz += dd / 40 * cfg.zoom; // spread = zoom in
+        zz += dd / 40; // spread = zoom in
         schedule();
       }
     }
@@ -1156,7 +1257,7 @@
   let mouseDown = false;
   pad.addEventListener("mousedown", () => (mouseDown = true));
   window.addEventListener("mouseup", () => (mouseDown = false));
-  pad.addEventListener("mousemove", (e) => { if (mouseDown && mode === "touch") { mx += e.movementX * cfg.speed; my += e.movementY * cfg.speed; schedule(); } });
+  pad.addEventListener("mousemove", (e) => { if (mouseDown && mode === "touch") { mx += e.movementX * 1.8 * cfg.sens; my += e.movementY * 1.8 * cfg.sens; schedule(); } });
 
   // ------------------------------------------------------------------ mouse buttons
   for (const btn of document.querySelectorAll(".mb")) {

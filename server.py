@@ -357,7 +357,11 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             if m.type != WSMsgType.TEXT:
                 continue
             try:
-                handle(ctl, json.loads(m.data))
+                msg = json.loads(m.data)
+                if msg.get("t") == "ping":  # the phone measuring response time
+                    await ws.send_str(json.dumps({"t": "pong", "id": msg.get("id")}))
+                    continue
+                handle(ctl, msg)
             except (ValueError, TypeError, KeyError, AttributeError):
                 continue  # ignore malformed messages
             except Exception:
