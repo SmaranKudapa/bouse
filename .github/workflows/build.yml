@@ -52,7 +52,9 @@ jobs:
           if (-not $ok) { throw "bouse.exe didn't start its server" }
       - name: Write version.json (what the tray app checks for updates)
         shell: bash
-        run: printf '{"version": "%s", "commit": "%s"}\n' "$VERSION" "${GITHUB_SHA::7}" > dist/version.json
+        run: |
+          printf '{"version": "%s", "commit": "%s"}\n' "$VERSION" "${GITHUB_SHA::7}" > dist/version.json
+          cat dist/version.json
       - uses: actions/upload-artifact@v4
         with:
           name: bouse-windows
