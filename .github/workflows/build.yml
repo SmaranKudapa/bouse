@@ -82,6 +82,10 @@ jobs:
             suffix: mac-intel
     runs-on: ${{ matrix.runner }}
     continue-on-error: true
+    env:
+      # Use ready-made packages only. (Building cryptography from source on Intel
+      # links it against a different OpenSSL than the one that ends up in the app.)
+      PIP_ONLY_BINARY: cryptography,cffi,av,aiortc,numpy
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
