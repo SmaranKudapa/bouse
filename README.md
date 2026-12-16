@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="static/icon-512.png" width="120" alt="bouse logo: a mouse in side view standing on its hind legs, with a sideways letter B floating above its head as ears">
+  <img src="static/icon-512.png" width="120" alt="bouse logo: a mouse facing left, standing and leaning forward, with a tilted letter B floating above its head as ears">
 </p>
 
 <p align="center">

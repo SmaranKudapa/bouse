@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
   <rect width="180" height="180" fill="#fff"/>
-  <g transform="translate(90 92) scale(.9) translate(-80 -92)">
+  <g transform="translate(97 92) scale(.9) translate(-80 -92)">
 
     <!-- the ears: a letter B turned on its side, floating above the head -->
-    <g transform="translate(84 28) rotate(-90) scale(.5) translate(-95.5 -92)">
+    <g transform="translate(69 31) rotate(-80) scale(.5) translate(-95.5 -92)">
       <path fill="#000" fill-rule="evenodd" d="
         M 72 38 H 104 C 124 38 135 50 135 66 C 135 77 129 85 120 89
         C 133 93 141 103 141 116 C 141 133 128 146 106 146 H 72
@@ -12,7 +12,8 @@
         M 76 102 H 104 C 113 102 117 106 117 113 C 117 120 113 125 104 125 H 76 Z"/>
     </g>
 
-    <!-- the mouse: one solid shape, side view, standing on its hind legs -->
+    <!-- the mouse: one solid shape, side view, facing left, leaning forward -->
+    <g transform="rotate(-8 80 163) translate(160 0) scale(-1 1)">
     <g fill="#000">
       <!-- tail, curling up behind -->
       <path d="M60 150 C 36 156 18 146 18 128 C 18 113 31 106 40 114" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round"/>
@@ -29,5 +30,6 @@
     </g>
     <!-- eye, cut out -->
     <circle cx="100" cy="74" r="3.6" fill="#fff"/>
+    </g>
   </g>
 </svg>
