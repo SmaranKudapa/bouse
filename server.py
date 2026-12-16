@@ -630,8 +630,8 @@ class Bouse:
                 chain, key, self.ca_der = certs.make_server_cert(CERT_DIR, self.ips)
                 self.ssl_ctx = certs.ssl_context(chain, key)
                 self.https_port = port + 1
-            except ImportError:
-                self.notes.append("Local air mouse is off: run  pip install -r requirements.txt")
+            except ImportError as e:
+                self.notes.append(f"Local air mouse is off: run  pip install -r requirements.txt  ({e})")
             except Exception as e:  # never let HTTPS setup stop the touchpad from working
                 self.notes.append(f"Local air mouse is off: couldn't set up HTTPS ({e})")
 
@@ -656,8 +656,8 @@ class Bouse:
                 key = cloudmod.load_or_make_key(KEY_FILE, new=new_key)
                 self.agent = cloudmod.CloudAgent(key, handle, self.ctl, relay or cloudmod.DEFAULT_RELAY, screen=self.screen)
                 self.cloud_url = cloudmod.pairing_url(site or cloudmod.DEFAULT_SITE, key)
-            except ImportError:
-                self.notes.append("Web mode is off: run  pip install -r requirements.txt  to get 'aiortc'.")
+            except ImportError as e:
+                self.notes.append(f"Web mode is off: run  pip install -r requirements.txt  to get 'aiortc'. ({e})")
 
         for n in self.notes:
             log.warning(n)
