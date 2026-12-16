@@ -94,7 +94,8 @@ def pairing_url(site: str, key: bytes) -> str:
 # The agent
 # --------------------------------------------------------------------------- #
 class CloudAgent:
-    def __init__(self, key: bytes, handle, ctl, relay: str = DEFAULT_RELAY) -> None:
+    def __init__(self, key: bytes, handle, ctl, relay: str = DEFAULT_RELAY, screen=None) -> None:
+        self.screen = screen  # live view (None if screen capture isn't available)
         self.key = key
         self.topic = topic_for(key)
         self.relay = relay.rstrip("/")
@@ -159,6 +160,7 @@ class CloudAgent:
 
         pc = RTCPeerConnection(RTCConfiguration(iceServers=[RTCIceServer(urls=STUN)]))
         self.peers.add(pc)
+        live_wanted = asyncio.Event()  # set while the phone has live view open
 
         # Two channels from the phone: "bouse" (reliable: clicks, keys) and
         # "fast" (unordered, never resent: pointer movement, where a late
@@ -167,7 +169,8 @@ class CloudAgent:
         def on_channel(channel) -> None:
             if channel.label == "bouse":
                 log.info("Phone connected (cloud)")
-                channel.send(json.dumps({"t": "auth", "ok": True, "host": socket.gethostname(), "os": sys.platform}))
+                channel.send(json.dumps({"t": "auth", "ok": True, "host": socket.gethostname(), "os": sys.platform,
+                                         "live": bool(self.screen and "m=video" in offer_sdp)}))
 
             @channel.on("message")
             def on_message(data) -> None:
@@ -178,6 +181,9 @@ class CloudAgent:
                     if msg.get("t") == "ping":  # the phone measuring response time
                         channel.send(json.dumps({"t": "pong", "id": msg.get("id")}))
                         return
+                    if msg.get("t") == "live":  # live view on/off
+                        live_wanted.set() if msg.get("on") else live_wanted.clear()
+                        return
                     self.handle(self.ctl, msg)
                 except (ValueError, TypeError, KeyError, AttributeError):
                     pass
@@ -187,6 +193,7 @@ class CloudAgent:
             @channel.on("close")
             def on_close() -> None:
                 if channel.label == "bouse":
+                    live_wanted.clear()
                     self.ctl.release_all()
 
         @pc.on("connectionstatechange")
@@ -200,6 +207,9 @@ class CloudAgent:
 
         try:
             await pc.setRemoteDescription(RTCSessionDescription(sdp=offer_sdp, type="offer"))
+            if self.screen and "m=video" in offer_sdp:
+                import live
+                pc.addTrack(live.make_track(self.screen, live_wanted))
             await pc.setLocalDescription(await pc.createAnswer())  # gathers all candidates
             await self._post({"type": "answer", "sid": sid, "sdp": pc.localDescription.sdp, "ts": time.time()})
         except Exception:

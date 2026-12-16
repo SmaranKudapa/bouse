@@ -3,3 +3,6 @@ pynput>=1.7
 qrcode>=7.4
 cryptography>=42
 aiortc>=1.9
+mss>=9
+numpy>=1.26
+pillow>=10

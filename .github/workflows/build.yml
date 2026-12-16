@@ -38,7 +38,7 @@ jobs:
           --add-data "static;static"
           --hidden-import pystray._win32
           --collect-all aiortc --collect-all aioice --collect-all av
-          --collect-submodules pynput
+          --collect-submodules pynput --collect-submodules mss --hidden-import numpy
           tray.py
       - name: Smoke test (imports load inside the exe's bundle)
         shell: pwsh
@@ -50,6 +50,7 @@ jobs:
           Get-Content "$env:APPDATA\bouse\bouse.log" -ErrorAction SilentlyContinue
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           if (-not $ok) { throw "bouse.exe didn't start its server" }
+          if (Select-String -Path "$env:APPDATA\bouse\bouse.log" -Pattern "is off" -Quiet) { throw "a feature failed to load inside bouse.exe (see the log above)" }
       - name: Write version.json (what the tray app checks for updates)
         shell: bash
         run: |

@@ -126,6 +126,14 @@ class Controller:
 
         if dry_run:
             return
+        if sys.platform == "win32":
+            # Work in real pixels everywhere (screen capture does), so live-view
+            # taps land exactly where you tapped even with display scaling.
+            try:
+                import ctypes
+                ctypes.windll.shcore.SetProcessDpiAwareness(2)
+            except Exception:
+                pass
         try:
             from pynput.keyboard import Controller as Keyboard
             from pynput.keyboard import Key
@@ -169,6 +177,29 @@ class Controller:
             return scr.width_in_pixels, scr.height_in_pixels
         except Exception:
             return None
+
+    def abs_move(self, fx: float, fy: float) -> None:
+        """Move to a spot given as fractions of the main screen (live view taps)."""
+        self._fx = self._fy = 0.0
+        fx, fy = min(max(fx, 0.0), 1.0), min(max(fy, 0.0), 1.0)
+        if self.dry:
+            log.debug("abs %.3f %.3f", fx, fy)
+            return
+        size = self.screen_size()
+        if size:
+            self.mouse.position = (round(fx * (size[0] - 1)), round(fy * (size[1] - 1)))
+
+    def cursor_fraction(self) -> tuple[float, float] | None:
+        """Where the pointer is, as fractions of the main screen (for drawing it in live view)."""
+        if self.dry:
+            return None
+        size = self.screen_size()
+        if not size:
+            return None
+        x, y = self.mouse.position
+        if not (0 <= x < size[0] and 0 <= y < size[1]):
+            return None  # on another monitor
+        return x / size[0], y / size[1]
 
     def center(self) -> None:
         """Put the pointer in the middle of the main screen (air mode's recenter)."""
@@ -300,6 +331,8 @@ def handle(ctl: Controller, msg: dict) -> None:
         if not (isinstance(key, str) and (key in Controller.KEYS or len(key) == 1)):
             raise ValueError("bad key")
         ctl.combo(list(dict.fromkeys(mods)), key)
+    elif t == "abs":
+        ctl.abs_move(_num(msg.get("x", 0), 1.0), _num(msg.get("y", 0), 1.0))
     elif t == "center":
         ctl.center()
     elif t == "z":
@@ -378,11 +411,13 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
         return ws
 
     fails.pop(ip, None)
-    await ws.send_json({"t": "auth", "ok": True, "host": socket.gethostname(), "os": sys.platform})
+    await ws.send_json({"t": "auth", "ok": True, "host": socket.gethostname(), "os": sys.platform,
+                        "live": bool(app["bouse"].screen)})
     log.info("Phone connected: %s", ip)
 
     # ---- control loop ----------------------------------------------------- #
     ctl: Controller = app["ctl"]
+    live_stop: asyncio.Event | None = None
     try:
         async for m in ws:
             if m.type != WSMsgType.TEXT:
@@ -392,12 +427,23 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 if msg.get("t") == "ping":  # the phone measuring response time
                     await ws.send_str(json.dumps({"t": "pong", "id": msg.get("id")}))
                     continue
+                if msg.get("t") == "live":  # live view on/off
+                    if live_stop:
+                        live_stop.set(); live_stop = None
+                    screen = app["bouse"].screen
+                    if msg.get("on") and screen:
+                        import live
+                        live_stop = asyncio.Event()
+                        asyncio.create_task(live.stream_jpeg(ws, screen, live_stop))
+                    continue
                 handle(ctl, msg)
             except (ValueError, TypeError, KeyError, AttributeError):
                 continue  # ignore malformed messages
             except Exception:
                 log.exception("Input failed")
     finally:
+        if live_stop:
+            live_stop.set()
         ctl.release_all()  # never leave a button stuck down
         log.info("Phone disconnected: %s", ip)
     return ws
@@ -477,6 +523,16 @@ class Bouse:
             except Exception as e:  # never let HTTPS setup stop the touchpad from working
                 self.notes.append(f"Local air mouse is off: couldn't set up HTTPS ({e})")
 
+        self.screen = None
+        try:
+            import importlib.util
+            if importlib.util.find_spec("mss") and not dry_run:
+                import live
+                live.boost_video_bitrate()
+                self.screen = live.Screen(self.ctl)
+        except Exception as e:
+            self.notes.append(f"Live view is off ({e})")
+
         self.agent = None
         self.cloud_url = None
         if cloud:
@@ -486,10 +542,13 @@ class Bouse:
                 if importlib.util.find_spec("aiortc") is None:
                     raise ImportError("aiortc")
                 key = cloudmod.load_or_make_key(KEY_FILE, new=new_key)
-                self.agent = cloudmod.CloudAgent(key, handle, self.ctl, relay or cloudmod.DEFAULT_RELAY)
+                self.agent = cloudmod.CloudAgent(key, handle, self.ctl, relay or cloudmod.DEFAULT_RELAY, screen=self.screen)
                 self.cloud_url = cloudmod.pairing_url(site or cloudmod.DEFAULT_SITE, key)
             except ImportError:
                 self.notes.append("Web mode is off: run  pip install -r requirements.txt  to get 'aiortc'.")
+
+        for n in self.notes:
+            log.warning(n)
 
     def banner(self, dry_run: bool = False) -> None:
         print()

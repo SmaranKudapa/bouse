@@ -78,6 +78,53 @@
   #kbd-corner[aria-pressed="true"] svg { transform: translateY(-2px); }
   @keyframes breathe { 50% { opacity: .3; } }
 
+  /* ---- live view: the laptop's screen, full screen --------------------- */
+  #liveview {
+    position: absolute; inset: 0; z-index: 7; background: #000; color: #fff; overflow: hidden;
+    opacity: 0; pointer-events: none; transform: scale(1.04); transition: opacity .35s var(--ease), transform .45s var(--ease);
+    touch-action: none;
+  }
+  body.live #liveview { opacity: 1; pointer-events: auto; transform: none; }
+  #live-stage { position: absolute; inset: 0; }
+  #live-video, #live-img {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+    transform-origin: 0 0; will-change: transform; display: none;
+  }
+  #live-video.on, #live-img.on { display: block; }
+  #live-msg {
+    position: absolute; inset: 0; display: grid; place-content: center; gap: 6px; text-align: center; padding: 40px;
+    pointer-events: none; transition: opacity .3s;
+  }
+  #live-msg b { font-size: 20px; font-weight: 600; }
+  #live-msg span { font-size: 15px; color: #aaa; max-width: 30ch; }
+  #liveview.playing #live-msg { opacity: 0; }
+  #live-hint {
+    position: absolute; left: 0; right: 0; bottom: calc(var(--safe-b) + 18px); margin: 0; padding: 0 24px;
+    text-align: center; font-size: 13px; line-height: 1.5; color: #fff; opacity: 0; pointer-events: none;
+    text-shadow: 0 1px 3px #000; transition: opacity .5s;
+  }
+  #liveview.playing #live-hint.show { opacity: .85; }
+  .live-bar {
+    position: absolute; top: calc(var(--safe-t) + 8px); left: 8px; right: 8px; display: flex; gap: 6px;
+    pointer-events: none;
+  }
+  .live-btn {
+    pointer-events: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0;
+    background: rgba(0,0,0,.55); color: #fff; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  }
+  .live-btn svg { width: 22px; height: 22px; }
+  body.live .live-btn { pointer-events: auto; } /* only while live view is open */
+  .live-btn[hidden] { display: none; }
+  .live-btn[aria-pressed="true"] { background: #fff; color: #000; }
+  #live-kbd { margin-left: auto; }
+  .live-tap {
+    position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px solid #fff; border-radius: 50%;
+    box-shadow: 0 0 0 1px #000; pointer-events: none; animation: live-tap .45s var(--ease) forwards;
+  }
+  .live-tap.right { border-style: dashed; }
+  @keyframes live-tap { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+  body.live #kb { z-index: 9; }
+
   /* ---- "not connected" page ---------------------------------------------- */
   #offline {
     position: absolute; inset: 0; z-index: 7; background: var(--paper); color: var(--ink);
@@ -134,7 +181,7 @@
     font-size: 15px; font-weight: 600; color: var(--ink); transition: color .25s;
   }
   .seg button[aria-pressed="true"] { color: var(--paper); }
-  .tools { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .tool {
     height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px;
     background: var(--paper); border: 2px solid var(--ink);
@@ -462,6 +509,26 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="1"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 13.5h.01M17 13.5h.01M9.5 14h5"/><path class="strike" d="M3 3l18 18" stroke-width="2"/></svg>
 </button>
 
+<section id="liveview" aria-label="Live view of your laptop's screen" aria-hidden="true">
+  <div id="live-stage">
+    <video id="live-video" playsinline muted autoplay></video>
+    <img id="live-img" alt="">
+  </div>
+  <div id="live-msg"><b id="live-msg-title">Connecting to your screen…</b><span id="live-msg-sub"></span></div>
+  <p id="live-hint">Tap to click · slide to point · hold to right-click<br>Two fingers to scroll · pinch to zoom</p>
+  <div class="live-bar">
+    <button class="live-btn" id="live-close" aria-label="Close live view">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <button class="live-btn" id="live-fit" aria-label="Fit the whole screen" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+    <button class="live-btn" id="live-kbd" aria-label="Keyboard" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="1"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 13.5h.01M17 13.5h.01M9.5 14h5"/></svg>
+    </button>
+  </div>
+</section>
+
 <section id="offline" aria-labelledby="offline-title" aria-hidden="true">
   <button class="icon-btn close" id="offline-close" aria-label="Back to the mouse">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -486,6 +553,10 @@
     <button id="mode-touch" aria-pressed="false">Touch</button>
   </div>
   <div class="tools">
+    <button class="tool" id="live-btn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13"/><path d="M8 21h8M12 17v4"/><circle cx="12" cy="10.5" r="2" fill="currentColor" stroke="none"/></svg>
+      Live view
+    </button>
     <button class="tool" id="settings-btn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
       Settings
@@ -694,7 +765,7 @@
   // One "link" to the laptop: a WebSocket when this page comes from the laptop,
   // or a WebRTC data channel when it comes from the web.
   let link = null, authed = false, everConnected = false, retry = 0, retryTimer = 0, veilTimer = 0;
-  let laptopOS = "";
+  let laptopOS = "", laptopLive = false;
   const kbdCorner = $("#kbd-corner"), statusText = $("#status-text");
 
   function send(obj) { if (link && authed) link.send(JSON.stringify(obj)); }
@@ -728,6 +799,8 @@
       document.body.classList.remove("pairing");
       setDot("on");
       laptopOS = m.os || "";
+      laptopLive = !!m.live;
+      if (document.body.classList.contains("live")) startLive();
       buildKeyboard();
       statusText.innerHTML = 'Connected to <b></b>';
       statusText.querySelector("b").textContent = m.host || "your laptop";
@@ -773,7 +846,8 @@
     const l = { send: (d) => sock.readyState === 1 && sock.send(d), close: () => sock.close() };
     link = l;
     sock.onopen = () => sock.send(JSON.stringify({ t: "auth", code }));
-    sock.onmessage = (ev) => onLinkMessage(ev.data, l);
+    sock.binaryType = "blob";
+    sock.onmessage = (ev) => (typeof ev.data === "string" ? onLinkMessage(ev.data, l) : onLiveFrame(ev.data));
     sock.onclose = () => onLinkClosed(l);
   }
 
@@ -822,6 +896,17 @@
       ch.onmessage = (ev) => onLinkMessage(ev.data, l);
       fast = pc.createDataChannel("fast", { ordered: false, maxRetransmits: 0 });
       fast.onmessage = (ev) => onLinkMessage(ev.data, l);
+      // Live view: receive the laptop's screen as video. Prefer VP8, which
+      // copes with any screen size.
+      try {
+        const vt = pc.addTransceiver("video", { direction: "recvonly" });
+        const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities("video");
+        if (caps && vt.setCodecPreferences) {
+          const vp8 = caps.codecs.filter((c) => /vp8/i.test(c.mimeType));
+          vt.setCodecPreferences([...vp8, ...caps.codecs.filter((c) => !/vp8/i.test(c.mimeType))]);
+        }
+      } catch {}
+      pc.ontrack = (e) => { liveVideo.srcObject = e.streams[0] || new MediaStream([e.track]); };
       ch.onclose = () => fail();
       pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) fail(); };
 
@@ -1547,6 +1632,166 @@
     if (!authed) { setKeyboard(false); showOffline(); return; } // not connected: explain instead
     setKeyboard(!document.body.classList.contains("kb-open"));
   });
+
+  // ------------------------------------------------------------------ live view
+  const liveview = $("#liveview"), liveVideo = $("#live-video"), liveImg = $("#live-img");
+  const liveMsg = (title, sub) => { $("#live-msg-title").textContent = title; $("#live-msg-sub").textContent = sub || ""; };
+  let liveUrl = null;
+  function media() { return CLOUD ? liveVideo : liveImg; }
+  function startLive() {
+    liveview.classList.remove("playing");
+    if (!authed) { liveMsg("Not connected", "Live view starts as soon as your laptop is back."); return; }
+    if (!laptopLive) { liveMsg("Update bouse on your laptop", "This version of bouse on your laptop can’t share its screen yet."); return; }
+    liveMsg("Connecting to your screen…");
+    send({ t: "live", on: true });
+    media().classList.add("on");
+  }
+  function openLive() {
+    setDrawer(false);
+    document.body.classList.add("live"); liveview.setAttribute("aria-hidden", "false");
+    resetZoom(); startLive();
+    $("#live-hint").classList.toggle("show", (store.get("liveUses", 0)) < 5);
+  }
+  function closeLive() {
+    send({ t: "live", on: false });
+    document.body.classList.remove("live"); liveview.setAttribute("aria-hidden", "true");
+    liveview.classList.remove("playing");
+    if (document.body.classList.contains("kb-open")) setKeyboard(false);
+    $("#live-kbd").setAttribute("aria-pressed", "false");
+  }
+  $("#live-btn").addEventListener("click", openLive);
+  $("#live-close").addEventListener("click", closeLive);
+  $("#live-kbd").addEventListener("click", () => {
+    const open = !document.body.classList.contains("kb-open");
+    setKeyboard(open); $("#live-kbd").setAttribute("aria-pressed", String(open));
+  });
+  liveVideo.addEventListener("playing", () => liveview.classList.add("playing"));
+  liveVideo.addEventListener("resize", () => liveview.classList.add("playing"));
+  function onLiveFrame(blob) { // local mode: JPEG frames over the WebSocket
+    if (!document.body.classList.contains("live")) return;
+    const url = URL.createObjectURL(blob);
+    liveImg.onload = () => { if (liveUrl) URL.revokeObjectURL(liveUrl); liveUrl = url; liveview.classList.add("playing"); };
+    liveImg.src = url;
+  }
+
+  // Zooming the view (pinch) is local: it only changes what you see.
+  const view = { s: 1, x: 0, y: 0 };
+  function applyZoom() {
+    const W = liveview.clientWidth, H = liveview.clientHeight;
+    view.s = Math.min(5, Math.max(1, view.s));
+    view.x = Math.min(0, Math.max(W - W * view.s, view.x));
+    view.y = Math.min(0, Math.max(H - H * view.s, view.y));
+    if (view.s === 1) view.x = view.y = 0;
+    const t = `translate(${view.x}px, ${view.y}px) scale(${view.s})`;
+    liveVideo.style.transform = liveImg.style.transform = t;
+    $("#live-fit").hidden = view.s === 1;
+  }
+  function resetZoom() { view.s = 1; view.x = view.y = 0; applyZoom(); }
+  $("#live-fit").addEventListener("click", resetZoom);
+
+  // Finger position -> fraction of the laptop's screen (0..1), or null if outside the picture.
+  function toScreen(cx, cy) {
+    const m = media(), nw = m.videoWidth || m.naturalWidth, nh = m.videoHeight || m.naturalHeight;
+    if (!nw || !nh) return null;
+    const r = m.getBoundingClientRect();
+    const k = Math.min(r.width / nw, r.height / nh), w = nw * k, h = nh * k;
+    const fx = (cx - (r.left + (r.width - w) / 2)) / w, fy = (cy - (r.top + (r.height - h) / 2)) / h;
+    return fx < 0 || fy < 0 || fx > 1 || fy > 1 ? null : { x: fx, y: fy };
+  }
+  function tapMark(x, y, right) {
+    const d = document.createElement("div"); d.className = "live-tap" + (right ? " right" : "");
+    d.style.left = x + "px"; d.style.top = y + "px"; liveview.appendChild(d); setTimeout(() => d.remove(), 500);
+  }
+  const lt = { pts: new Map(), g: null, lastTap: { t: 0, x: 0, y: 0 }, holdTimer: 0, dragging: false };
+  const pointAt = (x, y) => { const p = toScreen(x, y); if (p) sendFast({ t: "abs", x: +p.x.toFixed(5), y: +p.y.toFixed(5) }); return p; };
+  liveview.addEventListener("touchstart", (e) => {
+    if (e.target.closest(".live-btn")) return;
+    e.preventDefault();
+    for (const t of e.changedTouches) lt.pts.set(t.identifier, { x: t.clientX, y: t.clientY });
+    const now = performance.now();
+    if (!lt.g) {
+      const t0 = e.changedTouches[0];
+      lt.g = { start: now, x0: t0.clientX, y0: t0.clientY, travel: 0, max: 0, done: false,
+               armed: now - lt.lastTap.t < 320 && Math.hypot(t0.clientX - lt.lastTap.x, t0.clientY - lt.lastTap.y) < 50 };
+      clearTimeout(lt.holdTimer);
+      lt.holdTimer = setTimeout(() => { // hold still = right-click
+        if (lt.g && lt.pts.size === 1 && lt.g.travel < 10 && !lt.g.done) {
+          lt.g.done = true;
+          if (pointAt(lt.g.x0, lt.g.y0)) { send({ t: "c", b: "right" }); tapMark(lt.g.x0, lt.g.y0, true); }
+        }
+      }, 550);
+    }
+    lt.g.max = Math.max(lt.g.max, lt.pts.size);
+    lt.g.dist = null;
+  }, { passive: false });
+  liveview.addEventListener("touchmove", (e) => {
+    if (!lt.g) return;
+    e.preventDefault();
+    let dx = 0, dy = 0, n = 0;
+    for (const t of e.changedTouches) {
+      const p = lt.pts.get(t.identifier); if (!p) continue;
+      dx += t.clientX - p.x; dy += t.clientY - p.y; n++;
+      p.x = t.clientX; p.y = t.clientY;
+    }
+    if (!n) return;
+    const count = lt.pts.size;
+    if (count === 2) { dx /= 2; dy /= 2; }
+    lt.g.travel += Math.hypot(dx, dy);
+    if (count === 1 && lt.g.max === 1 && !lt.g.done) {
+      const p = [...lt.pts.values()][0];
+      if (lt.g.travel < 8) return;
+      if (lt.g.armed && !lt.dragging) { // tap, then touch again and slide = drag
+        pointAt(lt.g.x0, lt.g.y0); send({ t: "d", b: "left" }); lt.dragging = true;
+      }
+      pointAt(p.x, p.y);
+    } else if (count === 2) {
+      const [a, b] = [...lt.pts.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y), mxp = (a.x + b.x) / 2, myp = (a.y + b.y) / 2;
+      if (lt.g.dist != null) {
+        const f = dist / lt.g.dist;
+        if (!lt.g.two) {
+          lt.g.pinch = (lt.g.pinch || 0) + Math.abs(dist - lt.g.dist);
+          lt.g.pan = (lt.g.pan || 0) + Math.hypot(dx, dy);
+          if (lt.g.pinch > 14 && lt.g.pinch > lt.g.pan) lt.g.two = "zoom";
+          else if (lt.g.pan > 14) lt.g.two = view.s > 1 ? "pan" : "scroll";
+        }
+        if (lt.g.two === "zoom") {
+          const r = liveview.getBoundingClientRect(), ox = mxp - r.left, oy = myp - r.top;
+          const ns = Math.min(5, Math.max(1, view.s * f));
+          view.x = ox - (ox - view.x) * (ns / view.s); view.y = oy - (oy - view.y) * (ns / view.s); view.s = ns;
+          view.x += dx; view.y += dy; applyZoom();
+        } else if (lt.g.two === "pan") {
+          view.x += dx; view.y += dy; applyZoom();
+        } else if (lt.g.two === "scroll") {
+          const k = cfg.scroll / 38, dir = cfg.scrollDir === "reverse" ? 1 : -1;
+          sy += dy * k * dir; sx += -dx * k * dir; schedule();
+        }
+      }
+      lt.g.dist = dist;
+    }
+  }, { passive: false });
+  const liveEnd = (e) => {
+    if (!lt.g) return;
+    for (const t of e.changedTouches) lt.pts.delete(t.identifier);
+    if (lt.pts.size) { lt.g.dist = null; return; }
+    clearTimeout(lt.holdTimer);
+    const now = performance.now(), g = lt.g; lt.g = null;
+    if (lt.dragging) { send({ t: "u", b: "left" }); lt.dragging = false; return; }
+    if (g.done || e.type !== "touchend") return;
+    if (g.max === 1 && g.travel < 10 && now - g.start < 450) { // tap = click right there
+      if (pointAt(g.x0, g.y0)) {
+        send({ t: "c", b: "left" }); tapMark(g.x0, g.y0);
+        lt.lastTap = { t: now, x: g.x0, y: g.y0 };
+        const u = store.get("liveUses", 0) + 1; store.set("liveUses", u);
+        if (u >= 5) $("#live-hint").classList.remove("show");
+      }
+    } else if (g.max === 2 && g.travel < 12 && now - g.start < 350) { // two-finger tap: fit the view
+      resetZoom();
+    }
+  };
+  liveview.addEventListener("touchend", liveEnd, { passive: false });
+  liveview.addEventListener("touchcancel", liveEnd, { passive: false });
+  window.addEventListener("resize", applyZoom);
 
   // ------------------------------------------------------------------ "not connected" page
   const offline = $("#offline"), offState = $("#offline-state");
