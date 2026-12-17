@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+  <rect width="180" height="180" fill="#000"/>
+  <g transform="translate(92 88) scale(.9) translate(-80 -92)">
+
+    <!-- the ears: a letter B turned on its side, floating above the head -->
+    <g transform="translate(103 51) rotate(-28) scale(.5) translate(-95.5 -92)">
+      <path fill="#fff" fill-rule="evenodd" d="
+        M 72 38 H 104 C 124 38 135 50 135 66 C 135 77 129 85 120 89
+        C 133 93 141 103 141 116 C 141 133 128 146 106 146 H 72
+        C 58 146 50 138 50 124 V 60 C 50 46 58 38 72 38 Z
+        M 76 59 H 100 C 108 59 112 63 112 70 C 112 77 108 81 100 81 H 76 Z
+        M 76 102 H 104 C 113 102 117 106 117 113 C 117 120 113 125 104 125 H 76 Z"/>
+    </g>
+
+    <!-- the mouse: one solid shape, side view, facing left, leaning forward -->
+    <g transform="rotate(-8 80 163) translate(160 0) scale(-1 1)">
+    <g fill="#fff">
+      <!-- tail, curling up behind -->
+      <path d="M60 150 C 36 156 18 146 18 128 C 18 113 31 106 40 114" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+      <!-- body, leaning back a little -->
+      <ellipse cx="80" cy="120" rx="27" ry="35" transform="rotate(-10 80 120)"/>
+      <!-- haunch -->
+      <circle cx="72" cy="140" r="19"/>
+      <!-- long hind foot on the ground -->
+      <path d="M58 150 C 58 160 66 163 78 163 L 116 163 C 124 163 124 154 116 153 L 94 149 Z"/>
+      <!-- head with a pointed snout, facing right -->
+      <path d="M62 78 C 62 62 76 53 91 55 C 104 57 112 66 119 74 C 124 79 129 83 129 87 C 129 92 122 94 113 94 C 104 95 96 100 87 102 C 72 102 62 93 62 78 Z"/>
+      <!-- little arm reaching forward -->
+      <path d="M94 106 C 102 112 110 114 116 112" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    </g>
+    <!-- eye, cut out -->
+    <circle cx="100" cy="74" r="3.6" fill="#000"/>
+    </g>
+  </g>
+</svg>

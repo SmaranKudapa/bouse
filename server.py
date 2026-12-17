@@ -604,6 +604,8 @@ def make_app(b: "Bouse") -> web.Application:
     app.router.add_get("/ping", ping)
     app.router.add_get("/apple-touch-icon.png", lambda r: web.FileResponse(STATIC / "apple-touch-icon.png"))
     app.router.add_get("/icon.svg", lambda r: web.FileResponse(STATIC / "icon.svg"))
+    app.router.add_get("/apple-touch-icon-dark.png", lambda r: web.FileResponse(STATIC / "apple-touch-icon-dark.png"))
+    app.router.add_get("/icon-dark.svg", lambda r: web.FileResponse(STATIC / "icon-dark.svg"))
     app.router.add_static("/fonts", STATIC / "fonts")
     return app
 

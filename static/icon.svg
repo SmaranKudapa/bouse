@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
   <rect width="180" height="180" fill="#fff"/>
-  <g transform="translate(92 94) scale(.9) translate(-80 -92)">
+  <g transform="translate(92 88) scale(.9) translate(-80 -92)">
 
     <!-- the ears: a letter B turned on its side, floating above the head -->
     <g transform="translate(103 51) rotate(-28) scale(.5) translate(-95.5 -92)">

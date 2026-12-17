@@ -9,8 +9,19 @@
 <meta name="apple-mobile-web-app-title" content="bouse">
 <meta name="theme-color" content="#ffffff">
 <title>bouse</title>
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link id="touch-icon" rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
+<link rel="icon" href="/icon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+<script>
+  // Home Screen icon: white mouse on black when your phone (or bouse) is in
+  // dark mode. iPhone saves whichever icon is set when you tap Add to Home Screen.
+  function bouseIcon(dark) { document.getElementById("touch-icon").href = dark ? "/apple-touch-icon-dark.png" : "/apple-touch-icon.png"; }
+  (function () {
+    var dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    try { if (JSON.parse(localStorage.getItem("bouse.cfg") || "{}").theme === "dark") dark = true; } catch (e) {}
+    bouseIcon(dark);
+  })();
+</script>
 <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style>
   @font-face {
@@ -841,6 +852,7 @@
   }
   function applyTheme() {
     const dark = cfg.theme === "dark";
+    bouseIcon(dark || matchMedia("(prefers-color-scheme: dark)").matches);
     document.body.classList.toggle("dark", dark);
     document.querySelector('meta[name="theme-color"]').content = dark ? "#000000" : "#ffffff";
   }
