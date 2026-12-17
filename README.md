@@ -41,7 +41,9 @@ If you skip one, the bouse menu shows a button to allow it later. bouse restarts
 
 <img src="docs/desk.png" alt="A phone lying flat on a desk, sliding to the right, with arrows showing it moving left, right, forward and back">
 
-Lay your phone flat and move it around. Left, right, forward and back all move the pointer, with no touching needed. Tap the two top boxes to click and drag the wheel to scroll, just like a real mouse. It even works if your case or camera bump makes the phone sit at a tilt.
+Lay your phone face up and move it around. Left, right, forward and back all move the pointer, with no touching needed. Tap the two top boxes to click and drag the wheel to scroll, just like a real mouse.
+
+It works like an optical mouse turned upside down: the front camera watches the ceiling slide past, which measures how far and how fast the phone moves. The pictures are compared on your phone and never leave it. In the dark, or under a completely plain ceiling, it switches to the motion sensors on its own (you can also pick **Motion** in settings). It even works if your case or camera bump makes the phone sit at a tilt.
 
 ## Air: it's a remote, too
 

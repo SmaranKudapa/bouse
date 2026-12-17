@@ -280,6 +280,7 @@
 
   #pad { position: relative; overflow: hidden; touch-action: none; background: var(--paper); }
   #grid { position: absolute; inset: -36px; will-change: transform; }
+  #deskcam { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
   body.desk #grid { /* in desk mode a faint mouse-pad dot grid slides under the phone */
     background: radial-gradient(circle, var(--dots) 1.2px, transparent 1.6px) 0 0 / 18px 18px;
   }
@@ -513,6 +514,7 @@
 </head>
 <body class="pairing">
 <div id="app">
+  <video id="deskcam" playsinline muted autoplay aria-hidden="true"></video>
   <div id="stage">
     <div id="mouse">
       <div id="buttons">
@@ -690,6 +692,18 @@
     </div>
 
     <div class="set">
+      <span class="set-label">Desk mode tracks with</span>
+      <div class="tiles" role="radiogroup" aria-label="Desk mode tracks with">
+        <label class="tile"><input type="radio" name="deskTrack" value="camera"><span>
+          <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h6l2-3h8l2 3h6v15H4z"/><circle cx="16" cy="17" r="5"/></svg>
+          Camera</span></label>
+        <label class="tile"><input type="radio" name="deskTrack" value="motion"><span>
+          <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="10" y="4" width="12" height="24"/><path d="M4 12c-2 3-2 5 0 8M28 12c2 3 2 5 0 8"/></svg>
+          Motion</span></label>
+      </div>
+    </div>
+
+    <div class="set">
       <span class="set-label">Side wheel</span>
       <div class="tiles three" role="radiogroup" aria-label="Side wheel">
         <label class="tile"><input type="radio" name="side" value="off"><span>
@@ -764,7 +778,7 @@
   window.addEventListener("hashchange", () => location.reload()); // a new QR scanned while open
 
   // ------------------------------------------------------------------ settings
-  const DEFAULTS = { sens: 1, steady: 1, accel: 1.2, scroll: 1, side: "off", theme: "light", scrollDir: "normal", tap: true, clutch: true, invX: false, invY: false };
+  const DEFAULTS = { sens: 1, steady: 1, accel: 1.2, scroll: 1, side: "off", theme: "light", scrollDir: "normal", tap: true, clutch: true, invX: false, invY: false, deskTrack: "camera" };
   const cfg = Object.assign({}, DEFAULTS, store.get("cfg", {}));
   const save = () => store.set("cfg", cfg);
   for (const k of ["sens", "steady", "scroll"]) {
@@ -777,11 +791,11 @@
     t.setAttribute("aria-pressed", String(!!cfg[k]));
     t.addEventListener("click", () => { cfg[k] = !cfg[k]; t.setAttribute("aria-pressed", String(cfg[k])); save(); updateHint(); updateAiming(); });
   }
-  const radios = { scrollDir: (v) => v, side: (v) => v, theme: (v) => v };
+  const radios = { scrollDir: (v) => v, side: (v) => v, theme: (v) => v, deskTrack: (v) => v };
   for (const [name, parse] of Object.entries(radios)) {
     for (const r of document.querySelectorAll(`input[name="${name}"]`)) {
       r.checked = parse(r.value) === cfg[name];
-      r.addEventListener("change", () => { cfg[name] = parse(r.value); save(); applyTheme(); applySide(); });
+      r.addEventListener("change", () => { cfg[name] = parse(r.value); save(); applyTheme(); applySide(); if (name === "deskTrack") syncCam(); });
     }
   }
   function applyTheme() {
@@ -1183,6 +1197,7 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") { retry = 0; if (!link) connect(); keepAwake(); }
     else releaseAll();
+    syncCam();
   });
   window.addEventListener("pagehide", releaseAll);
 
@@ -1317,6 +1332,8 @@
       else if (motionState !== "on") { text = `Tap here to start ${mode === "air" ? "air" : "desk"} mode`; must = true; }
       else if (hint.dataset.nosensor) { text = "No motion data from this phone. Reload the page and tap Allow."; must = true; }
       else if (mode === "air") text = cfg.clutch ? "Hold your thumb here and point at the screen" : "Point at the screen to move";
+      else if (cam.live) text = "Lay the phone face up and slide it like a mouse. The camera tracks the ceiling.";
+      else if (cam.view === "dark" && cam.state === "on") text = "Too dark or too plain for the camera, so desk mode is using the motion sensors";
       else text = "Lay the phone flat and slide it around like a mouse";
     } else {
       text = "Slide to move · tap to click<br>Two fingers to scroll · pinch to zoom";
@@ -1333,6 +1350,7 @@
       if (m === k) $(".seg .pill").style.transform = `translateX(${i * 100}%)`;
     });
     desk.vx = desk.vy = 0;
+    syncCam();
     const ret = $("#reticle"); ret.classList.remove("pop"); void ret.getBoundingClientRect(); ret.classList.add("pop");
     if (MOTION()) ensureMotion(); // inside the tap, so iOS can show its prompt
     updateAiming(); updateHint();
@@ -1352,6 +1370,7 @@
       window.addEventListener("devicemotion", onMotion);
       motionState = "on";
     } catch { motionState = "denied"; }
+    syncCam();
     updateHint(); updateAiming();
   }
 
@@ -1361,6 +1380,7 @@
   // remote or upright like a pointer.
   const up = [0, 0, 1];
   let lastMotion = 0;
+  const lastRot = { z: 0 };
   let lastMotionEvent = 0;
   setInterval(() => {
     const quiet = MOTION() && motionState === "on" && performance.now() - lastMotionEvent > 2000;
@@ -1386,6 +1406,7 @@
         const l = Math.hypot(up[0], up[1], up[2]) || 1; up[0] /= l; up[1] /= l; up[2] /= l;
       }
     }
+    if (e.rotationRate) lastRot.z = e.rotationRate.gamma || 0; // spin about the screen's axis (deg/s)
     if (mode === "desk") return deskMotion(e, dt, now);
     const r = e.rotationRate;
     if (!dt || !r || r.alpha == null || !aimingNow(now)) return;
@@ -1502,6 +1523,7 @@
       desk.vx = Math.abs(desk.fx) > gate ? step("x", desk.vx, desk.fx) : desk.vx * drain;
       desk.vy = Math.abs(desk.fy) > gate ? step("y", desk.vy, desk.fy) : desk.vy * drain;
     }
+    if (cam.live && now - cam.goodAt < 400) { desk.vx = desk.vy = 0; return; } // the camera is tracking
     if (!desk.vx && !desk.vy) return;
     const gain = 17000 * cfg.sens; // pixels per metre of travel
     let dx = desk.vx * dt * gain;
@@ -1511,6 +1533,182 @@
     if (Math.abs(dx) + Math.abs(dy) < 0.05) return;
     mx += dx; my += dy; schedule(); noteMoved(); deskMoved(now);
   }
+  // ---- desk mode, camera tracking: an optical mouse that looks at the ceiling.
+  // With the phone face up, the front camera sees the ceiling slide past as
+  // the phone moves, so how far the picture shifts is how far the phone moved
+  // (a real velocity reading, unlike the accelerometer). Each frame is shrunk
+  // to 64x64 grey pixels and compared with a reference frame by phase
+  // correlation (FFT); the reference is renewed whenever the shift grows big.
+  // Frames never leave the phone.
+  // Which way is which depends on the camera and how the browser rotates its
+  // picture, so the first few strong slides are checked against the motion
+  // sensors and the directions are fixed up automatically (then remembered).
+  const N = 64, LOG2N = 6;
+  const cam = {
+    state: "off", view: "", live: false, stream: null, video: $("#deskcam"), canvas: null, ctx: null,
+    key: null, su: 0, sv: 0, eu: 0, ev: 0, goodAt: 0, lowSince: 0, rvfc: 0, last: 0, vu: 0, vv: 0,
+    map: store.get("camMap", null), votes: { xu: 0, xv: 0, yu: 0, yv: 0, n: 0 },
+  };
+  const win = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++)
+    win[y * N + x] = (0.5 - 0.5 * Math.cos(2 * Math.PI * x / (N - 1))) * (0.5 - 0.5 * Math.cos(2 * Math.PI * y / (N - 1)));
+  const rev = new Uint16Array(N);
+  for (let i = 0; i < N; i++) { let r = 0; for (let b = 0; b < LOG2N; b++) r |= ((i >> b) & 1) << (LOG2N - 1 - b); rev[i] = r; }
+  const cosT = new Float32Array(N / 2), sinT = new Float32Array(N / 2);
+  for (let i = 0; i < N / 2; i++) { cosT[i] = Math.cos(2 * Math.PI * i / N); sinT[i] = Math.sin(2 * Math.PI * i / N); }
+  function fft1(re, im, off, stride, inv) {
+    for (let i = 0; i < N; i++) { const j = rev[i]; if (j > i) {
+      const a = off + i * stride, b = off + j * stride;
+      let t = re[a]; re[a] = re[b]; re[b] = t; t = im[a]; im[a] = im[b]; im[b] = t; } }
+    for (let size = 2; size <= N; size <<= 1) {
+      const half = size >> 1, step = N / size;
+      for (let i = 0; i < N; i += size) for (let k = 0; k < half; k++) {
+        const wr = cosT[k * step], wi = inv ? sinT[k * step] : -sinT[k * step];
+        const a = off + (i + k) * stride, b = off + (i + k + half) * stride;
+        const tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+      }
+    }
+  }
+  function fft2(re, im, inv) {
+    for (let y = 0; y < N; y++) fft1(re, im, y * N, 1, inv);
+    for (let x = 0; x < N; x++) fft1(re, im, x, N, inv);
+  }
+  function grabFrame() {
+    const v = cam.video, vw = v.videoWidth, vh = v.videoHeight;
+    if (!vw || !vh) return null;
+    const c = Math.round(Math.min(vw, vh) * 0.3); // the middle of the picture (least affected by turning)
+    cam.ctx.drawImage(v, (vw - c) / 2, (vh - c) / 2, c, c, 0, 0, N, N);
+    const px = cam.ctx.getImageData(0, 0, N, N).data;
+    const re = new Float32Array(N * N), im = new Float32Array(N * N);
+    let mean = 0;
+    for (let i = 0; i < N * N; i++) { re[i] = px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11; mean += re[i]; }
+    mean /= N * N;
+    let varc = 0;
+    for (let i = 0; i < N * N; i++) { const d = re[i] - mean; varc += d * d; re[i] = d * win[i]; }
+    fft2(re, im, false);
+    return { re, im, contrast: Math.sqrt(varc / (N * N)), scale: c / Math.min(vw, vh) / N };
+  }
+  // Shift of frame b relative to frame a (in 64-px units), and how sure we are (0..1).
+  function correlate(a, b) {
+    const re = new Float32Array(N * N), im = new Float32Array(N * N);
+    for (let i = 0; i < N * N; i++) {
+      // Skip the very lowest frequencies (they mostly describe the fixed
+      // edge fade, which would vote for "didn't move"), and only partly
+      // normalise the rest so faint noise can't outvote real detail.
+      const fx = i % N, fy = (i / N) | 0;
+      if ((fx <= 1 || fx >= N - 1) && (fy <= 1 || fy >= N - 1)) { re[i] = im[i] = 0; continue; }
+      const xr = a.re[i] * b.re[i] + a.im[i] * b.im[i], xi = a.im[i] * b.re[i] - a.re[i] * b.im[i];
+      const m = Math.pow(Math.hypot(xr, xi) + 1e-6, 0.75);
+      re[i] = xr / m; im[i] = xi / m;
+    }
+    let total = 0;
+    for (let i = 0; i < N * N; i++) total += Math.hypot(re[i], im[i]);
+    fft2(re, im, true);
+    let best = -1, bi = 0;
+    for (let i = 0; i < N * N; i++) if (re[i] > best) { best = re[i]; bi = i; }
+    const px = bi % N, py = (bi / N) | 0;
+    const at = (x, y) => re[((y + N) % N) * N + ((x + N) % N)];
+    const sub = (l, c, r) => { const d = l - 2 * c + r; return d < 0 ? Math.max(-0.5, Math.min(0.5, 0.5 * (l - r) / d)) : 0; };
+    let u = px + sub(at(px - 1, py), best, at(px + 1, py));
+    let v = py + sub(at(px, py - 1), best, at(px, py + 1));
+    if (u > N / 2) u -= N; if (v > N / 2) v -= N;
+    return { u: -u, v: -v, conf: best / (total + 1e-6) };
+  }
+  function syncCam() {
+    const want = mode === "desk" && cfg.deskTrack === "camera" && motionState === "on" && document.visibilityState === "visible";
+    if (want && cam.state === "off") startCam();
+    else if (!want && cam.state !== "off" && cam.state !== "denied") stopCam();
+  }
+  async function startCam() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cam.state = "denied"; return; }
+    cam.state = "starting";
+    try {
+      cam.stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } } });
+    } catch { cam.state = "denied"; cam.live = false; updateHint(); return; }
+    if (cam.state !== "starting") { cam.stream.getTracks().forEach((t) => t.stop()); return; } // turned off meanwhile
+    cam.video.srcObject = cam.stream;
+    try { await cam.video.play(); } catch {}
+    if (!cam.canvas) { cam.canvas = document.createElement("canvas"); cam.canvas.width = cam.canvas.height = N; cam.ctx = cam.canvas.getContext("2d", { willReadFrequently: true }); }
+    cam.state = "on"; cam.key = null; cam.last = 0;
+    loopCam();
+  }
+  function stopCam() {
+    cam.state = "off"; cam.live = false; cam.view = ""; cam.key = null;
+    if (cam.stream) cam.stream.getTracks().forEach((t) => t.stop());
+    cam.stream = null; cam.video.srcObject = null;
+    updateHint();
+  }
+  function loopCam() {
+    if (cam.state !== "on") return;
+    const next = () => cam.video.requestVideoFrameCallback ? cam.video.requestVideoFrameCallback(loopCam) : requestAnimationFrame(loopCam);
+    try { camFrame(performance.now()); } catch {}
+    next();
+  }
+  function camFrame(now) {
+    const f = grabFrame();
+    if (!f) return;
+    const dt = cam.last ? Math.min((now - cam.last) / 1000, 0.1) : 0; cam.last = now;
+    const resetKey = () => { cam.key = f; cam.su = cam.sv = cam.eu = cam.ev = 0; };
+    const lifted = now < desk.liftUntil || !deskActive(now);
+    const spin = Math.abs(lastRot.z) > 60; // turning the phone on the desk: don't read that as sliding
+    if (!cam.key || lifted || spin) { resetKey(); return; }
+    const r = correlate(cam.key, f);
+    const good = r.conf > 0.2 && f.contrast > 1;
+    if (!good) {
+      if (!cam.lowSince) cam.lowSince = now;
+      if (now - cam.lowSince > 800 && cam.view !== "dark") { cam.live = false; setCamView("dark"); }
+      resetKey(); return;
+    }
+    cam.lowSince = 0; cam.goodAt = now;
+    if (!cam.live) { cam.live = true; setCamView("live"); }
+    // Follow the shift with a little slack, so sensor noise doesn't jiggle the pointer.
+    const DB = 0.08;
+    const follow = (e, s) => { const d = s - e; return Math.abs(d) > DB ? e + d - Math.sign(d) * DB : e; };
+    const eu = follow(cam.eu, r.u), ev = follow(cam.ev, r.v);
+    const du = eu - cam.eu, dv = ev - cam.ev;
+    cam.eu = eu; cam.ev = ev;
+    if (dt) calibrate(du / dt, dv / dt, dt);
+    // Moved far from the reference frame: this frame becomes the new reference.
+    if (Math.abs(r.u) > 10 || Math.abs(r.v) > 10) { cam.key = f; cam.eu -= r.u; cam.ev -= r.v; }
+    if (!du && !dv) return;
+    // Shift (fraction of the picture) -> pointer pixels.
+    const m = cam.map || { xu: 1, xv: 0, yu: 0, yv: 1 };
+    const fu = du * f.scale, fv = dv * f.scale;
+    // Like a real mouse: slow slides are precise, quick ones go further.
+    // (A 5 cm slide moves the pointer about 500 px slowly, 900 px quickly.)
+    const speed = dt ? Math.hypot(fu, fv) / dt : 0; // fraction of the picture per second
+    const gain = 20000 * cfg.sens * (1 + cfg.accel * Math.min(speed / 0.1, 2));
+    let dx = (m.xu * fu + m.xv * fv) * gain;     // phone right  -> pointer right
+    let dy = -(m.yu * fu + m.yv * fv) * gain;    // phone forward -> pointer up
+    if (cfg.invX) dx = -dx;
+    if (cfg.invY) dy = -dy;
+    mx += dx; my += dy; schedule(); noteMoved(); deskMoved(now);
+  }
+  function setCamView(v) { cam.view = v; lastHint = ""; updateHint(); }
+  // Compare the camera's sense of speeding up with the accelerometer's, during
+  // clear pushes, to learn which picture direction is which phone direction.
+  function calibrate(vu, vv, dt) {
+    const au = (vu - cam.vu) / dt, av = (vv - cam.vv) / dt; cam.vu = vu; cam.vv = vv;
+    if (cam.map && cam.map.sure) return;
+    const ax = desk.fx, ay = desk.fy, thr = Math.min(0.5, Math.max(0.1, desk.noise * 3)) * 2;
+    if (Math.hypot(ax, ay) < thr || Math.hypot(au, av) < 1) return;
+    const V = cam.votes;
+    V.xu += Math.sign(au) * Math.sign(ax) * Math.min(1, Math.abs(ax) / thr) * (Math.abs(au) > Math.abs(av) ? 1 : 0.3);
+    V.xv += Math.sign(av) * Math.sign(ax) * Math.min(1, Math.abs(ax) / thr) * (Math.abs(av) > Math.abs(au) ? 1 : 0.3);
+    V.yu += Math.sign(au) * Math.sign(ay) * Math.min(1, Math.abs(ay) / thr) * (Math.abs(au) > Math.abs(av) ? 1 : 0.3);
+    V.yv += Math.sign(av) * Math.sign(ay) * Math.min(1, Math.abs(ay) / thr) * (Math.abs(av) > Math.abs(au) ? 1 : 0.3);
+    V.n++;
+    if (V.n < 40) return;
+    const straight = Math.abs(V.xu) + Math.abs(V.yv), swapped = Math.abs(V.xv) + Math.abs(V.yu);
+    if (Math.max(straight, swapped) < 12) return; // not sure yet
+    cam.map = straight >= swapped
+      ? { xu: Math.sign(V.xu) || 1, xv: 0, yu: 0, yv: Math.sign(V.yv) || 1, sure: true }
+      : { xu: 0, xv: Math.sign(V.xv) || 1, yu: Math.sign(V.yu) || 1, yv: 0, sure: true };
+    store.set("camMap", cam.map);
+  }
+
   // Desk mode needs no touch at all: it moves whenever the phone slides.
   function deskActive(now) { return mode === "desk" && motionState === "on" && now >= freezeUntil; }
   let deskStrokeAt = 0;
