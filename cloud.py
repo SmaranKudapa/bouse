@@ -295,6 +295,9 @@ class CloudAgent:
                     if msg.get("t") == "ping":  # the phone measuring response time
                         channel.send(json.dumps({"t": "pong", "id": msg.get("id")}))
                         return
+                    if msg.get("t") == "where":  # where's the pointer? (live view joystick)
+                        channel.send(json.dumps({"t": "cur", "p": self.ctl.cursor_fraction()}))
+                        return
                     if msg.get("t") == "live":  # live view on/off
                         live_wanted.set() if msg.get("on") else live_wanted.clear()
                         return

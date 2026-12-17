@@ -519,6 +519,9 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 if msg.get("t") == "ping":  # the phone measuring response time
                     await ws.send_str(json.dumps({"t": "pong", "id": msg.get("id")}))
                     continue
+                if msg.get("t") == "where":  # where's the pointer? (live view joystick)
+                    await ws.send_str(json.dumps({"t": "cur", "p": ctl.cursor_fraction()}))
+                    continue
                 if msg.get("t") == "live":  # live view on/off
                     if live_stop:
                         live_stop.set(); live_stop = None
