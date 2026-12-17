@@ -86,6 +86,9 @@
   }
   body.live #liveview { opacity: 1; pointer-events: auto; transform: none; }
   #live-stage { position: absolute; inset: 0; }
+  /* The picture never takes touches itself (Safari would open its own video
+     player on a pinch); the live view handles every gesture. */
+  #live-video, #live-img { pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   /* The joystick's pointer, drawn on the phone so it moves with no delay
      (the video of the laptop catches up a moment later). */
   #live-cursor { position: fixed; left: 0; top: 0; width: 26px; height: 26px; margin: -3px 0 0 -5px;
@@ -368,16 +371,16 @@
     display: grid; gap: var(--bar); touch-action: none;
   }
   body.kb-open #kb { transform: none; }
-  .kb-row { display: flex; gap: var(--bar); }
+  .kb-row { display: flex; gap: var(--bar); justify-content: center; }
   .key {
-    position: relative; flex: 1 1 0; min-width: 0; height: 46px; padding: 0;
+    position: relative; flex: 0 0 auto; min-width: 0; height: 46px; padding: 0;
     border: 0; background: var(--paper); color: var(--ink);
     font-size: 19px; font-weight: 450; touch-action: none;
     transition: background .08s, color .08s;
   }
   .kb-row.fn .key { height: 36px; font-size: 13px; font-weight: 600; background: var(--soft); }
-  .key.wide { flex: 1.45 1 0; font-size: 14px; font-weight: 600; background: var(--soft); }
-  .key.space { flex: 5 1 0; font-size: 14px; color: var(--mute); }
+  .key.wide { font-size: 14px; font-weight: 600; background: var(--soft); }
+  .key.space { font-size: 14px; color: var(--mute); }
   .key.on { background: var(--ink) !important; color: var(--paper) !important; box-shadow: inset 0 0 0 2px var(--paper); }
   .key.down { background: var(--press); }
   .key svg { width: 20px; height: 20px; vertical-align: middle; }
@@ -556,7 +559,7 @@
 
 <section id="liveview" aria-label="Live view of your laptop's screen" aria-hidden="true">
   <div id="live-stage">
-    <video id="live-video" playsinline muted autoplay></video>
+    <video id="live-video" playsinline webkit-playsinline muted autoplay disablepictureinpicture disableremoteplayback x-webkit-airplay="deny"></video>
     <img id="live-img" alt="">
     <svg id="live-cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 9-6.5 1.5L9.5 20z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/></svg>
   </div>
@@ -1983,8 +1986,33 @@
       const d = document.createElement("div"); d.className = "kb-row" + (i === 0 ? " fn" : "");
       d.append(...keys); return d;
     }));
+    sizeKeys();
     paintMods();
   }
+  // Like Apple's keyboard: every letter key is the same width (u), the middle
+  // row is indented half a key, shift and delete flank the bottom letters.
+  function sizeKeys() {
+    const gap = parseFloat(getComputedStyle(kb).rowGap) || 2;
+    const W = kb.clientWidth - parseFloat(getComputedStyle(kb).paddingLeft) - parseFloat(getComputedStyle(kb).paddingRight);
+    const u = (W - 9 * gap) / 10;
+    const set = (b, w) => { b.style.width = w + "px"; };
+    for (const row of kb.children) {
+      const keys = [...row.children];
+      const letters = keys.filter((b) => b.dataset.k.startsWith("c:"));
+      if (row.classList.contains("fn")) keys.forEach((b) => set(b, u));
+      else if (keys.some((b) => b.dataset.k === "space")) {
+        const side = 1.2 * u, ret = 2.2 * u;
+        for (const b of keys) set(b, b.dataset.k === "space" ? W - 3 * side - ret - 4 * gap : b.dataset.k === "enter" ? ret : side);
+      } else if (letters.length === keys.length) keys.forEach((b) => set(b, u)); // full letter rows (9-key rows end up centred = indented)
+      else { // bottom letter row: wide keys at the ends
+        const wide = 1.5 * u + 0.5 * gap;
+        const lw = letters.length ? (W - 2 * wide - (keys.length - 1) * gap) / letters.length : u;
+        for (const b of keys) set(b, b.dataset.k.startsWith("c:") ? Math.min(lw, kbs.layer === "abc" ? u : lw) : wide);
+      }
+    }
+    keyRects = null;
+  }
+  window.addEventListener("resize", () => { if (document.body.classList.contains("kb-open")) sizeKeys(); });
   function paintMods() {
     for (const b of kb.querySelectorAll(".key")) {
       const k = b.dataset.k;
@@ -2028,29 +2056,71 @@
       default: sendKey(k); // enter, esc, tab, arrows
     }
   }
-  let repeatT = 0, repeatI = 0;
+  // Typing like Apple's keyboard: a touch picks the nearest key (the gaps
+  // between keys count too), you can slide onto the right key before lifting,
+  // and the letter is typed when you lift. Each finger is tracked on its own,
+  // so fast two-thumb typing doesn't drop letters.
+  let repeatT = 0, repeatI = 0, keyRects = null;
   const stopRepeat = () => { clearTimeout(repeatT); clearInterval(repeatI); };
-  kb.addEventListener("pointerdown", (e) => {
-    const b = e.target.closest(".key"); if (!b) return;
-    e.preventDefault();
-    b.classList.add("down");
-    const k = b.dataset.k;
-    if (k.startsWith("c:")) { const bub = document.createElement("span"); bub.className = "bubble"; bub.textContent = k.slice(2); b.appendChild(bub); }
-    if (["bksp", "del", "left", "right", "up", "down"].includes(k)) { // hold to repeat
-      press(k);
-      repeatT = setTimeout(() => { repeatI = setInterval(() => press(k), 60); }, 380);
-      b.dataset.repeat = "1";
+  const REPEATS = ["bksp", "del", "left", "right", "up", "down"];
+  function keyAt(x, y) {
+    if (!keyRects) keyRects = [...kb.querySelectorAll(".key")].map((b) => ({ b, r: b.getBoundingClientRect() }));
+    let best = null, bd = Infinity;
+    for (const { b, r } of keyRects) {
+      const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      const d = dx * dx + dy * dy * 1.5; // rows are close together: prefer the same row
+      if (d < bd) { bd = d; best = b; }
     }
-  });
-  const keyUp = (e) => {
-    const b = e.target.closest(".key"); if (!b) return;
-    b.classList.remove("down"); b.querySelector(".bubble")?.remove();
-    stopRepeat();
-    if (b.dataset.repeat) { delete b.dataset.repeat; return; }
-    if (e.type === "pointerup") press(b.dataset.k);
-  };
-  kb.addEventListener("pointerup", keyUp);
-  kb.addEventListener("pointercancel", keyUp);
+    return bd < 40 * 40 ? best : null;
+  }
+  function lightKey(b, on) {
+    if (!b) return;
+    b.classList.toggle("down", on);
+    b.querySelector(".bubble")?.remove();
+    if (on && b.dataset.k.startsWith("c:")) { const bub = document.createElement("span"); bub.className = "bubble"; bub.textContent = b.dataset.k.slice(2); b.appendChild(bub); }
+  }
+  const fingers = new Map(); // touch id -> { b, repeat }
+  function fingerDown(id, x, y) {
+    const b = keyAt(x, y); if (!b) return;
+    // Fast typing: a new finger landing types any letter still held down
+    // first, so letters always come out in the order you hit them.
+    for (const [oid, of] of fingers) {
+      if (of.repeat || of.done) continue;
+      of.done = true; lightKey(of.b, false);
+      if (of.b.isConnected) press(of.b.dataset.k);
+      fingers.delete(oid);
+    }
+    const f = { b, repeat: false };
+    fingers.set(id, f); lightKey(b, true);
+    if (REPEATS.includes(b.dataset.k)) { // act at once, and repeat while held
+      f.repeat = true; press(b.dataset.k);
+      stopRepeat(); repeatT = setTimeout(() => { repeatI = setInterval(() => press(b.dataset.k), 60); }, 380);
+    }
+  }
+  function fingerMove(id, x, y) {
+    const f = fingers.get(id); if (!f || f.repeat) return;
+    const b = keyAt(x, y);
+    if (b && b !== f.b) { lightKey(f.b, false); f.b = b; lightKey(b, true); }
+  }
+  function fingerUp(id, x, y, cancelled) {
+    const f = fingers.get(id); if (!f) return;
+    fingers.delete(id); lightKey(f.b, false);
+    if (f.repeat) { stopRepeat(); return; }
+    if (cancelled) return;
+    // Look the key up again where the finger lifted: the keyboard may have
+    // been redrawn meanwhile (shift), so the old element can be stale.
+    const b = f.b.isConnected ? f.b : keyAt(x, y);
+    if (b) press(b.dataset.k);
+  }
+  kb.addEventListener("touchstart", (e) => { e.preventDefault(); if (!fingers.size) keyRects = null; for (const t of e.changedTouches) fingerDown(t.identifier, t.clientX, t.clientY); }, { passive: false });
+  kb.addEventListener("touchmove", (e) => { e.preventDefault(); for (const t of e.changedTouches) fingerMove(t.identifier, t.clientX, t.clientY); }, { passive: false });
+  kb.addEventListener("touchend", (e) => { e.preventDefault(); for (const t of e.changedTouches) fingerUp(t.identifier, t.clientX, t.clientY, false); }, { passive: false });
+  kb.addEventListener("touchcancel", (e) => { for (const t of e.changedTouches) fingerUp(t.identifier, t.clientX, t.clientY, true); });
+  // A mouse (testing on a computer) works the same way.
+  kb.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") { e.preventDefault(); fingerDown("m", e.clientX, e.clientY); } });
+  kb.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") fingerMove("m", e.clientX, e.clientY); });
+  window.addEventListener("pointerup", (e) => { if (e.pointerType === "mouse") fingerUp("m", e.clientX, e.clientY, false); });
   function setKeyboard(open) {
     document.body.classList.toggle("kb-open", open);
     kb.setAttribute("aria-hidden", String(!open));
