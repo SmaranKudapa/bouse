@@ -74,7 +74,7 @@ Open **Live view** from the gear and your laptop’s screen streams to your phon
 
 The phone page lives on the web at [bouse-sigma.vercel.app](https://bouse-sigma.vercel.app), so it's always secure (HTTPS), which is what lets Safari share the motion sensors. When you scan the QR code, your phone and laptop connect **directly to each other** over your Wi-Fi using WebRTC.
 
-To set that connection up, the two sides swap one short "hello" message through [ntfy.sh](https://ntfy.sh), a free public relay. That message is encrypted with a key that only exists in your QR code, so the relay only ever sees scrambled text. After that, every tap and movement goes straight from your phone to your laptop, never through a server.
+To set that connection up, the two sides swap one short "hello" message through bouse's own relay (a tiny Cloudflare Worker in `relay/`, with [ntfy.sh](https://ntfy.sh) as a backup). That message is encrypted with a key that only exists in your QR code, so the relay only ever sees scrambled text. After that, every tap and movement goes straight from your phone to your laptop. Only if a network blocks that does it go through the relay, still encrypted.
 
 Everything is white boxes and black bars, animated, and set in [Instrument Sans](https://github.com/Instrument/instrument-sans).
 

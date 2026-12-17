@@ -63,9 +63,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: bouse-windows
-          path: |
-            dist/bouse-*.exe
-            dist/bouse.exe
+          path: dist/bouse-*.exe
 
   mac:
     # Apple silicon and Intel Macs each get their own app. If a Mac build
@@ -222,11 +220,11 @@ jobs:
       - name: Publish as the latest release
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest dist/bouse-*.exe dist/bouse.exe dist/version.json $(ls dist/*.dmg 2>/dev/null) \
+          gh release create latest dist/bouse-*.exe dist/version.json $(ls dist/*.dmg 2>/dev/null) \
             --title "bouse $VERSION" \
             --notes "**Windows:** download **bouse-$VERSION.exe** and double-click it.
 
           **Mac:** download **bouse-$VERSION-mac.dmg** (Apple silicon: M1 and newer) or **bouse-$VERSION-mac-intel.dmg** (older Intel Macs), open it and drag bouse into Applications. The first time, macOS will say it can't check bouse for malware: click Done, then go to System Settings › Privacy & Security and click **Open Anyway**.
 
-          Then scan the QR code with your phone. Already have bouse? Click its icon and choose **Update**. (bouse.exe is the Windows app again, kept for older copies' updater.)" \
+          Then scan the QR code with your phone. Already have bouse? Click its icon and choose **Update**." \
             --latest

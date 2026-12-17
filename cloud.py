@@ -5,7 +5,7 @@ this laptop over WebRTC.
 
 To start a WebRTC connection the two sides swap a short "offer" and "answer".
 They swap them through bouse's own relay (a small Cloudflare Worker, see
-relay/), and through ntfy.sh for older copies. Everything sent through either
+relay/), with ntfy.sh as a backup if that relay is down. Everything sent through either
 is compressed and then encrypted (AES-256-GCM) with a key that only the
 laptop and the phone know: it's in the QR code you scan. The relays only ever
 see ciphertext under a random-looking room name.

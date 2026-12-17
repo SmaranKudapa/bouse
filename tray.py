@@ -148,7 +148,7 @@ def other_bouse_processes() -> list[tuple[int, str]]:
 def take_over_from_older() -> list[str]:
     """Close the older bouse that's running. Returns its exe path(s) to clean up."""
     old = other_bouse_processes()
-    try:  # ask nicely first (bouse 1.19 and newer understand this)
+    try:  # ask it to quit
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{PORT}/quit", data=b"", method="POST"), timeout=2)
     except Exception:
         pass
@@ -156,7 +156,7 @@ def take_over_from_older() -> list[str]:
         if not already_running():
             break
         time.sleep(0.5)
-    if already_running():  # older versions don't know /quit: close them directly
+    if already_running():  # still there (stuck?): close it directly
         for pid, _ in old:
             if sys.platform == "win32":
                 subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,

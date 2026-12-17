@@ -2,7 +2,7 @@
 Checking for, and installing, a newer bouse.
 
 Every build publishes bouse-<version>.exe and version.json to the "latest"
-GitHub release (plus a plain bouse.exe, so older copies can still update).
+GitHub release.
 The tray app compares version.json with its own version and, if asked,
 downloads the new exe next to itself under its versioned name, starts it,
 and lets it remove the old one.

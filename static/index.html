@@ -947,8 +947,8 @@
   };
 
   // bouse's own relay (relay/worker.js): finds the laptop, and carries input
-  // when a network blocks the direct connection. ntfy.sh stays as the way to
-  // reach older laptop versions.
+  // when a network blocks the direct connection. ntfy.sh is only a backup
+  // for when the relay itself can't be reached.
   const BRIDGE = store.get("bridge", "wss://bouse-relay.bouse.workers.dev");
   let viaRelay = false;
 
@@ -1100,7 +1100,7 @@
       setTimeout(() => { if (!authed && link === l) fail(WHY.blocked); }, 8000);
     }
 
-    // ---- through ntfy.sh (laptops from before bouse had its own relay)
+    // ---- through ntfy.sh (backup, if bouse's relay can't be reached)
     async function viaNtfy() {
       stage = "post";
       let answeredOnce = false;
@@ -1139,7 +1139,7 @@
               const env = JSON.parse(ev.message);
               if (env.from !== "laptop") continue;
               const msg = await unseal(ck, env.data);
-              if (msg.type === "answer" && msg.sid === offer.sid && !started) {
+              if (msg.type === "answer" && msg.sid === offer.sid) {
                 await pc.setRemoteDescription({ type: "answer", sdp: msg.sdp });
                 answered = true; break;
               }
@@ -1164,13 +1164,8 @@
       if (room) {
         retry = 0; // the relay is reachable: no need to back off
         room.onClose = () => { if (!done) fail(); };
-        if (laptopHere) return; // viaRoom() is under way
-        // Not in the room: maybe an older bouse that only listens on ntfy.sh.
-        const got = await viaNtfy();
-        if (done || got === "ok" || started) return; // connected, or the laptop showed up in the room
-        try { pc && pc.close(); } catch {}
         if (!laptopHere) waitForLaptop(); // stay in the room until it shows up
-        return;
+        return; // (or viaRoom() is already under way)
       }
       const got = await viaNtfy();
       if (got !== "ok") fail(WHY[got] || WHY.silent);
