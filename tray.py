@@ -30,6 +30,9 @@ PORT = 8765
 # --------------------------------------------------------------------------- #
 # Start when I log in
 # --------------------------------------------------------------------------- #
+LOGIN_FLAG = "--login"  # started by Windows/macOS at login (so: don't pop up the QR page)
+
+
 def _launch_command() -> list[str]:
     if server.FROZEN:
         return [sys.executable]
@@ -58,7 +61,7 @@ def set_autostart(on: bool) -> None:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run",
                             0, winreg.KEY_SET_VALUE) as k:
             if on:
-                cmd = " ".join(f'"{part}"' for part in _launch_command())
+                cmd = " ".join(f'"{part}"' for part in _launch_command() + [LOGIN_FLAG])
                 winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, cmd)
             else:
                 try:
@@ -68,7 +71,7 @@ def set_autostart(on: bool) -> None:
     elif sys.platform == "darwin":
         p = _plist()
         if on:
-            args = "".join(f"<string>{a}</string>" for a in _launch_command())
+            args = "".join(f"<string>{a}</string>" for a in _launch_command() + [LOGIN_FLAG])
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(
                 '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -189,6 +192,15 @@ def remove_files_later(paths: list[str]) -> None:
                 time.sleep(0.5)
 
 
+def open_connect_page_when_ready() -> None:
+    """Open the QR page as soon as the server answers (up to ~15 s)."""
+    for _ in range(60):
+        if already_running():
+            break
+        time.sleep(0.25)
+    open_connect_page()
+
+
 def open_connect_page() -> None:
     webbrowser.open(f"http://127.0.0.1:{PORT}/connect")
 
@@ -221,14 +233,15 @@ def main() -> None:
             open_connect_page()
             return
 
-    if just_updated:
-        # The new version lives at a new path (bouse-<version>.exe): point
-        # start-at-login at it and remove the old file.
-        try:
-            if autostart_enabled():
-                set_autostart(True)
-        except Exception:
-            logging.exception("Couldn't update start-at-login")
+    # Keep start-at-login pointing at this copy (a new version lives at a new
+    # path, bouse-<version>.exe) and marked as a login start.
+    try:
+        if autostart_enabled():
+            set_autostart(True)
+    except Exception:
+        logging.exception("Couldn't update start-at-login")
+
+    if just_updated:  # remove the old file
         threading.Thread(target=updates.remove_old_version, args=(sys.argv,), daemon=True).start()
         if replaced:
             threading.Thread(target=remove_files_later, args=(replaced,), daemon=True).start()
@@ -254,7 +267,10 @@ def main() -> None:
             set_autostart(True)
         except Exception:
             logging.exception("Couldn't turn on start-at-login")
-        threading.Timer(1.0, open_connect_page).start()
+    # Show the QR page whenever bouse is opened by hand or has just updated:
+    # not when it starts by itself at login, or restarts for a Mac permission.
+    if first_run or just_updated or (LOGIN_FLAG not in sys.argv and not restarted):
+        threading.Thread(target=open_connect_page_when_ready, daemon=True).start()
 
     import pystray
     from PIL import Image
