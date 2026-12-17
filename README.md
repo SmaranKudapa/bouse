@@ -21,6 +21,10 @@ No app to install on your phone. No Bluetooth. No account.</p>
 
 bouse then lives in your system tray (the menu bar on a Mac) and starts when you log in, so next time you just open it on your phone. When there's a new version, the tray menu says so, and one click updates it. Add it to your Home Screen and it opens like an app.
 
+### Put it on your Home Screen
+
+In Safari, tap **Share → Add to Home Screen** for a full-screen bouse app. Add it after scanning and it's already paired. If it ever asks, tap **Scan the QR code here** and point your phone at your laptop's QR code; it stays paired from then on.
+
 ### How the phone finds your laptop
 
 bouse runs a tiny relay of its own on Cloudflare's free plan (`relay/`). The phone and laptop meet there, then connect **directly**. If a network blocks direct connections (campus Wi-Fi, phone data), the mouse and keyboard go through the relay instead, so bouse works on any network (Live view needs a direct connection). Everything that passes through is encrypted with the key in your QR code; the relay can't read it.

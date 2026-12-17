@@ -428,6 +428,17 @@
     transition: transform .15s var(--ease);
   }
   .primary:active { transform: scale(.98); }
+  .scan-row { margin-top: 32px; }
+  .scan-row .primary { display: flex; gap: 10px; align-items: center; justify-content: center; }
+  .scan-row .primary svg { width: 22px; height: 22px; }
+  .scan-row .note { margin: 14px 0 0 !important; font-size: 14px; }
+  #scanner { position: fixed; inset: 0; z-index: 20; background: #000; display: grid; place-items: center; }
+  #scanner[hidden] { display: none; }
+  #scan-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .scan-frame { position: relative; width: min(68vw, 300px); aspect-ratio: 1; box-shadow: 0 0 0 100vmax rgba(0,0,0,.5); border: 3px solid #fff; }
+  #scan-msg { position: absolute; left: 24px; right: 24px; top: calc(var(--safe-t) + 40px); margin: 0; text-align: center; color: #fff; font-size: 17px; font-weight: 600; }
+  #scan-close { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 32px); transform: translateX(-50%); height: 52px; padding: 0 30px;
+    border: 0; background: #fff; color: #000; font: inherit; font-weight: 600; font-size: 17px; }
   .steps-mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
   .steps-mini li { display: flex; gap: 14px; align-items: baseline; color: var(--mute); font-size: 17px; }
   .steps-mini b { color: var(--ink); font-weight: 600; }
@@ -632,6 +643,12 @@
     <li><span>2</span><div>Scan its QR code with your <b>camera</b>.</div></li>
     <li><span>3</span><div>That’s it. You only do this once.</div></li>
   </ol>
+  <div class="cloud-only scan-row">
+    <button type="button" class="primary" id="scan-btn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8"/></svg>
+      Scan the QR code here</button>
+    <p class="note">Using bouse from your Home Screen? Scan here once and it stays paired.</p>
+  </div>
   <div class="local-only">
     <p class="note">Enter the 4-digit code shown on your laptop.</p>
     <label for="code">Pairing code</label>
@@ -640,6 +657,13 @@
     <button class="primary" type="submit">Connect</button>
   </div>
 </form>
+
+<div id="scanner" hidden role="dialog" aria-label="Scan your laptop's QR code">
+  <video id="scan-video" playsinline webkit-playsinline muted autoplay></video>
+  <div class="scan-frame" aria-hidden="true"></div>
+  <p id="scan-msg">Point at the QR code on your laptop</p>
+  <button type="button" id="scan-close">Cancel</button>
+</div>
 
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog" class="sheet">
@@ -783,7 +807,15 @@
   if (/^[A-Za-z0-9_-]{43}$/.test(params.get("k") || "")) store.set("key", params.get("k"));
   if (params.get("cfg")) { try { store.set("cfg", JSON.parse(params.get("cfg"))); } catch {} }
   if (["touch", "air", "desk"].includes(params.get("mode"))) store.set("mode", params.get("mode"));
-  if (location.hash) history.replaceState(null, "", location.pathname);
+  // Keep only the pairing key in the address. On iPhone a Home Screen web app
+  // has its own storage, separate from Safari: with the key in the address,
+  // "Add to Home Screen" saves an app that's already paired. (The part after
+  // # never leaves the phone: browsers don't send it to the server.)
+  {
+    const k = CLOUD && store.get("key", "");
+    const want = k ? "#k=" + k : "";
+    if (location.hash !== want) history.replaceState(null, "", location.pathname + want);
+  }
   window.addEventListener("hashchange", () => location.reload()); // a new QR scanned while open
 
   // ------------------------------------------------------------------ settings
@@ -819,7 +851,7 @@
   applyTheme(); applySide();
   const sheet = $("#settings");
   for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
-  $("#forget").addEventListener("click", () => { sheet.close(); store.del("code"); store.del("key"); closeLink(); showPairing(""); });
+  $("#forget").addEventListener("click", () => { sheet.close(); store.del("code"); store.del("key"); history.replaceState(null, "", location.pathname); closeLink(); showPairing(""); });
 
   // ------------------------------------------------------------------ top bar (gear)
   const gear = $("#gear");
@@ -1276,6 +1308,56 @@
 
   // ------------------------------------------------------------------ pairing
   const pairForm = $("#pair"), codeInput = $("#code"), pairErr = $("#pair-err");
+  // ---- scan the laptop's QR code from inside bouse (Home Screen app)
+  const scanner = $("#scanner"), scanVideo = $("#scan-video"), scanMsg = $("#scan-msg");
+  const scan = { stream: null, raf: 0, canvas: null, ctx: null };
+  function loadScript(src) {
+    return new Promise((res, rej) => { const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+  }
+  async function openScanner() {
+    scanner.hidden = false; scanMsg.textContent = "Point at the QR code on your laptop";
+    try {
+      if (!window.jsQR) await loadScript("vendor/jsQR.js");
+      scan.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    } catch {
+      scanMsg.textContent = "bouse can’t use the camera. Allow camera access for this site, or scan with the Camera app.";
+      return;
+    }
+    scanVideo.srcObject = scan.stream;
+    try { await scanVideo.play(); } catch {}
+    if (!scan.canvas) { scan.canvas = document.createElement("canvas"); scan.ctx = scan.canvas.getContext("2d", { willReadFrequently: true }); }
+    const tick = () => {
+      if (scanner.hidden) return;
+      const vw = scanVideo.videoWidth, vh = scanVideo.videoHeight;
+      if (vw && vh) {
+        const k = Math.min(1, 720 / Math.max(vw, vh)), w = Math.round(vw * k), h = Math.round(vh * k);
+        scan.canvas.width = w; scan.canvas.height = h;
+        scan.ctx.drawImage(scanVideo, 0, 0, w, h);
+        const found = window.jsQR(scan.ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" });
+        if (found && found.data) {
+          let key = "";
+          try { key = new URLSearchParams(new URL(found.data).hash.slice(1)).get("k") || ""; } catch {}
+          if (/^[A-Za-z0-9_-]{43}$/.test(key)) {
+            closeScanner();
+            store.set("key", key);
+            location.hash = "k=" + key; // reloads, paired
+            return;
+          }
+          scanMsg.textContent = "That’s not a bouse QR code. Open bouse on your laptop and scan its code.";
+        }
+      }
+      scan.raf = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+  function closeScanner() {
+    scanner.hidden = true; cancelAnimationFrame(scan.raf);
+    if (scan.stream) scan.stream.getTracks().forEach((t) => t.stop());
+    scan.stream = null; scanVideo.srcObject = null;
+  }
+  $("#scan-btn").addEventListener("click", openScanner);
+  $("#scan-close").addEventListener("click", closeScanner);
+
   function showPairing(err) {
     document.body.classList.add("pairing");
     pairErr.textContent = err || "";
@@ -2421,7 +2503,7 @@
     if (!link) connect();
   });
   $("#offline-repair").addEventListener("click", () => {
-    hideOffline(); store.del("code"); store.del("key"); closeLink(); showPairing("");
+    hideOffline(); store.del("code"); store.del("key"); history.replaceState(null, "", location.pathname); closeLink(); showPairing("");
   });
 
   document.addEventListener("gesturestart", (e) => e.preventDefault());
