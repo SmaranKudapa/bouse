@@ -1,0 +1,13 @@
+# bouse's own relay: helps the phone find the laptop, and carries the mouse
+# through when a network blocks a direct connection. Free plan.
+name = "bouse-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

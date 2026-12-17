@@ -1,0 +1,70 @@
+name: Deploy the bouse relay (Cloudflare)
+
+# Puts relay/ (bouse's own relay) on Cloudflare's free plan whenever it changes.
+# Needs one repository secret, CLOUDFLARE_API_TOKEN: a Cloudflare API token made
+# from the "Edit Cloudflare Workers" template.
+on:
+  push:
+    branches: [main]
+    paths: ["relay/**", ".github/workflows/relay.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: relay
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: c00308c905f62672728f166de90c1e17
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is the Cloudflare key there?
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo "::warning::Add the CLOUDFLARE_API_TOKEN repository secret to deploy the relay."
+      - name: Make sure the account has a workers.dev address
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          acct, tok = os.environ["CLOUDFLARE_ACCOUNT_ID"], os.environ["CLOUDFLARE_API_TOKEN"]
+          def api(method, path, body=None):
+              req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{acct}{path}", method=method,
+                                           data=json.dumps(body).encode() if body is not None else None,
+                                           headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      return json.load(r)
+              except urllib.error.HTTPError as e:
+                  return json.loads(e.read() or b"{}")
+          got = api("GET", "/workers/subdomain")
+          sub = (got.get("result") or {}).get("subdomain")
+          if not sub:
+              for name in ("bouse", "bouse-relay", "smarankudapa", "bouse-" + acct[:6]):
+                  made = api("PUT", "/workers/subdomain", {"subdomain": name})
+                  print(name, "->", made.get("success"), made.get("errors"))
+                  if made.get("success"):
+                      sub = name
+                      break
+          if not sub:
+              raise SystemExit("Couldn't set up a workers.dev address: " + json.dumps(got))
+          print("workers.dev address:", sub)
+          open(os.environ["GITHUB_ENV"], "a").write(f"SUB={sub}\n")
+          PY
+      - uses: actions/setup-node@v4
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        with:
+          node-version: "22"
+      - name: Deploy
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        working-directory: relay
+        run: npx --yes wrangler@4 deploy
+      - name: Check it's live
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: |
+          URL="https://bouse-relay.$SUB.workers.dev/health"
+          echo "Relay: wss://bouse-relay.$SUB.workers.dev"
+          for i in $(seq 1 30); do curl -sf "$URL" && exit 0; sleep 10; done
+          echo "::warning::The relay was deployed, but $URL isn't answering yet (new workers.dev addresses can take a few minutes)."
