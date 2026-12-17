@@ -5,3 +5,4 @@ venv/
 .bouse-certs/
 .bouse-cloud-key
 version_info.txt
+relay/.wrangler/

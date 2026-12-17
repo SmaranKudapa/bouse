@@ -852,7 +852,7 @@
       laptopLive = !!m.live;
       if (document.body.classList.contains("live")) startLive();
       buildKeyboard();
-      statusText.innerHTML = 'Connected to <b></b>';
+      statusText.innerHTML = viaRelay ? 'Connected to <b></b> through the relay' : 'Connected to <b></b>';
       statusText.querySelector("b").textContent = m.host || "your laptop";
       if (!everConnected) handshake();
       everConnected = true;
@@ -946,22 +946,90 @@
     blocked: { title: "This network is blocking bouse", sub: "Your phone and laptop found each other, but the network won’t let them connect directly. Put both on the same Wi-Fi, or connect your laptop to your phone’s hotspot." },
   };
 
+  // bouse's own relay (relay/worker.js): finds the laptop, and carries input
+  // when a network blocks the direct connection. ntfy.sh stays as the way to
+  // reach older laptop versions.
+  const BRIDGE = store.get("bridge", "wss://bouse-relay.bouse.workers.dev");
+  let viaRelay = false;
+
+  // Opens the pairing's room. Resolves with the socket once the relay says
+  // who's there, or null if the relay can't be reached.
+  function openRoom(topic, onPeers, onEnvelope) {
+    return new Promise((resolve) => {
+      if (/SUBDOMAIN/.test(BRIDGE)) return resolve(null);
+      let ws, settled = false;
+      const settle = (v) => { if (!settled) { settled = true; clearTimeout(t); resolve(v); } };
+      const t = setTimeout(() => { try { ws.close(); } catch {} settle(null); }, 6000);
+      try { ws = new WebSocket(`${BRIDGE}/r/${topic}?role=phone`); } catch { return settle(null); }
+      ws.onmessage = (ev) => {
+        if (ev.data === "pong") return;
+        let m; try { m = JSON.parse(ev.data); } catch { return; }
+        if (m.relay === "peers") { onPeers(!!m.laptop); settle(ws); }
+        else if (m.from === "laptop") onEnvelope(m.data);
+      };
+      ws.onerror = () => settle(null);
+      ws.onclose = () => { settle(null); ws.closedByRelay = true; ws.onClose && ws.onClose(); };
+    });
+  }
+
   async function connectCloud() {
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] });
     const ctl = new AbortController();
-    let ch = null, fast = null, done = false;
+    let pc = null, ch = null, fast = null, room = null, done = false, stage = "setup";
+    let sid = "", n = 0, pipeQ = Promise.resolve(), moveX = 0, moveY = 0, moveTimer = 0;
+    let answerWaiter = null, started = false, laptopHere = false;
+    viaRelay = false;
+    let ck, topic;
+
+    // Input through the relay: sealed, numbered (the laptop drops replays),
+    // sent in order; pointer movement is merged and sent 30 times a second.
+    const pipe = (m) => {
+      const num = ++n;
+      pipeQ = pipeQ.then(async () => {
+        if (!room || room.readyState !== 1) return;
+        room.send(JSON.stringify({ from: "phone", data: await seal(ck, { type: "in", sid, n: num, m }) }));
+      }).catch(() => {});
+    };
+    const flushMove = () => {
+      moveTimer = 0;
+      if (moveX || moveY) { pipe({ t: "m", x: +moveX.toFixed(2), y: +moveY.toFixed(2) }); moveX = moveY = 0; }
+    };
+    const viaPipe = (d, isFast) => {
+      const m = JSON.parse(d);
+      if (isFast && m.t === "m") {
+        moveX += m.x; moveY += m.y;
+        if (!moveTimer) moveTimer = setTimeout(flushMove, 33);
+        return;
+      }
+      flushMove(); pipe(m);
+    };
+
     const l = {
-      send: (d) => ch && ch.readyState === "open" && ch.send(d),
-      sendFast: (d) => { const c = fast && fast.readyState === "open" ? fast : ch; if (c && c.readyState === "open") c.send(d); },
-      close: () => { done = true; ctl.abort(); try { ch && ch.close(); } catch {} pc.close(); },
+      send: (d) => viaRelay ? viaPipe(d, false) : ch && ch.readyState === "open" && ch.send(d),
+      sendFast: (d) => {
+        if (viaRelay) return viaPipe(d, true);
+        const c = fast && fast.readyState === "open" ? fast : ch; if (c && c.readyState === "open") c.send(d);
+      },
+      close: () => {
+        done = true; ctl.abort();
+        if (viaRelay) { try { pipe({ t: "bye" }); } catch {} }
+        setTimeout(() => { try { room && room.close(); } catch {} }, 300);
+        try { ch && ch.close(); } catch {} try { pc && pc.close(); } catch {}
+      },
     };
     link = l;
-    let stage = "setup";
-    const fail = (why) => { if (done) return; done = true; ctl.abort(); pc.close(); onLinkClosed(l, why); };
-    try {
-      const raw = unb64u(store.get("key", ""));
-      const ck = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-      const topic = await topicFor(raw);
+    const fail = (why) => {
+      if (done) return; done = true; ctl.abort(); clearTimeout(moveTimer);
+      try { room && room.close(); } catch {} try { pc && pc.close(); } catch {}
+      onLinkClosed(l, why);
+    };
+
+    // A fresh WebRTC connection and its offer (no trickle: one message each way).
+    async function makeOffer() {
+      if (pc) { // drop an earlier attempt quietly
+        pc.onconnectionstatechange = null; if (ch) ch.onclose = null;
+        try { pc.close(); } catch {}
+      }
+      pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] });
       ch = pc.createDataChannel("bouse", { ordered: true });
       ch.onmessage = (ev) => onLinkMessage(ev.data, l);
       fast = pc.createDataChannel("fast", { ordered: false, maxRetransmits: 0 });
@@ -977,64 +1045,137 @@
         }
       } catch {}
       pc.ontrack = (e) => { liveVideo.srcObject = e.streams[0] || new MediaStream([e.track]); };
-      ch.onclose = () => fail();
-      let answeredOnce = false;
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "failed" && answeredOnce && !authed) return fail(WHY.blocked);
-        if (["failed", "closed"].includes(pc.connectionState)) fail();
-      };
-
       await pc.setLocalDescription(await pc.createOffer());
-      await new Promise((res) => { // wait for candidates (no trickle: one message each way)
+      await new Promise((res) => {
         if (pc.iceGatheringState === "complete") return res();
         pc.onicegatheringstatechange = () => pc.iceGatheringState === "complete" && res();
         setTimeout(res, 2500);
       });
-      const sid = b64u(crypto.getRandomValues(new Uint8Array(9)));
+      sid = b64u(crypto.getRandomValues(new Uint8Array(9)));
+      return { type: "offer", sid, sdp: pc.localDescription.sdp, ts: Date.now() / 1000 };
+    }
+
+    // ---- through bouse's relay
+    const onEnvelope = async (data) => {
+      let msg; try { msg = await unseal(ck, data); } catch { return; }
+      if (msg.type === "answer" && answerWaiter && msg.sid === answerWaiter.sid) answerWaiter.resolve(msg.sdp);
+      else if (msg.type === "out" && msg.sid === sid && viaRelay) onLinkMessage(JSON.stringify(msg.m), l);
+    };
+    const onPeers = (here) => {
+      laptopHere = here;
+      if (done) return;
+      if (here && !started) { started = true; viaRoom(); }
+      else if (!here && authed && viaRelay) fail();
+      else if (!here && !started) waitForLaptop();
+    };
+    function waitForLaptop() {
+      setDot("off"); statusText.textContent = "Waiting for your laptop";
+      veil(true, "Your laptop isn’t online", "Open bouse on your laptop and make sure it’s awake. Your phone will connect by itself.");
+    }
+    const sendRoom = async (obj) => room.send(JSON.stringify({ from: "phone", data: await seal(ck, obj) }));
+    async function viaRoom() {
+      veil(true, "Connecting…", "");
+      const offer = await makeOffer();
+      if (done) return;
+      const answer = await new Promise((resolve) => {
+        answerWaiter = { sid: offer.sid, resolve };
+        setTimeout(() => resolve(null), 12000);
+        sendRoom(offer).catch(() => resolve(null));
+      });
+      answerWaiter = null;
+      if (done) return;
+      if (!answer) return fail(WHY.silent);
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "failed" && !authed) goRelay(); else if (pc.connectionState === "failed" && !viaRelay) fail(); };
+      ch.onclose = () => { if (authed && !viaRelay) fail(); };
+      await pc.setRemoteDescription({ type: "answer", sdp: answer });
+      // Direct connection, or (if the network blocks it) through the relay.
+      setTimeout(() => { if (!authed && !done && !viaRelay) goRelay(); }, 6000);
+    }
+    async function goRelay() {
+      if (viaRelay || done) return;
+      viaRelay = true;
+      try { pc.close(); } catch {}
+      sid = b64u(crypto.getRandomValues(new Uint8Array(9))); n = 0;
+      await sendRoom({ type: "pipe", sid, ts: Date.now() / 1000 });
+      setTimeout(() => { if (!authed && link === l) fail(WHY.blocked); }, 8000);
+    }
+
+    // ---- through ntfy.sh (laptops from before bouse had its own relay)
+    async function viaNtfy() {
+      stage = "post";
+      let answeredOnce = false;
+      const offer = await makeOffer();
+      if (done || started) return "taken";
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "failed" && answeredOnce && !authed) return fail(WHY.blocked);
+        if (["failed", "closed"].includes(pc.connectionState)) fail();
+      };
+      ch.onclose = () => fail();
       const since = Math.floor(Date.now() / 1000) - 2;
-      const body = JSON.stringify({ from: "phone", data: await seal(ck, { type: "offer", sid, sdp: pc.localDescription.sdp, ts: Date.now() / 1000 }) });
+      const body = JSON.stringify({ from: "phone", data: await seal(ck, offer) });
       let posted;
       try { posted = await fetch(`${RELAY}/${topic}`, { method: "POST", body, signal: ctl.signal }); }
-      catch (e) { return fail(WHY.relay); }
-      if (posted.status === 429 || posted.status === 403) return fail(WHY.limit);
-      if (!posted.ok) return fail(WHY.relay);
-
-      // Listen for the laptop's answer (one streaming request, no polling).
+      catch (e) { return "relay"; }
+      if (posted.status === 429 || posted.status === 403) return "limit";
+      if (!posted.ok) return "relay";
       stage = "listen";
       const timer = setTimeout(() => ctl.abort(), 12000);
-      const res = await fetch(`${RELAY}/${topic}/json?since=${since}`, { signal: ctl.signal });
-      if (res.status === 429 || res.status === 403) { clearTimeout(timer); return fail(WHY.limit); }
-      const reader = res.body.getReader(), dec = new TextDecoder();
-      let buf = "", answered = false;
-      while (!answered) {
-        const { value, done: end } = await reader.read();
-        if (end) break;
-        buf += dec.decode(value, { stream: true });
-        let nl;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
-          try {
-            const ev = JSON.parse(line);
-            if (ev.event !== "message") continue;
-            const env = JSON.parse(ev.message);
-            if (env.from !== "laptop") continue;
-            const msg = await unseal(ck, env.data);
-            if (msg.type === "answer" && msg.sid === sid) {
-              await pc.setRemoteDescription({ type: "answer", sdp: msg.sdp });
-              answered = true; break;
-            }
-          } catch {}
+      let answered = false;
+      try {
+        const res = await fetch(`${RELAY}/${topic}/json?since=${since}`, { signal: ctl.signal });
+        if (res.status === 429 || res.status === 403) { clearTimeout(timer); return "limit"; }
+        const reader = res.body.getReader(), dec = new TextDecoder();
+        let buf = "";
+        while (!answered) {
+          const { value, done: end } = await reader.read();
+          if (end) break;
+          buf += dec.decode(value, { stream: true });
+          let nl;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+            try {
+              const ev = JSON.parse(line);
+              if (ev.event !== "message") continue;
+              const env = JSON.parse(ev.message);
+              if (env.from !== "laptop") continue;
+              const msg = await unseal(ck, env.data);
+              if (msg.type === "answer" && msg.sid === offer.sid && !started) {
+                await pc.setRemoteDescription({ type: "answer", sdp: msg.sdp });
+                answered = true; break;
+              }
+            } catch {}
+          }
         }
-      }
+        try { reader.cancel(); } catch {}
+      } catch {}
       clearTimeout(timer);
-      try { reader.cancel(); } catch {}
-      if (!answered) return fail(WHY.silent);
+      if (!answered) return "silent";
       answeredOnce = true;
-      // The laptop sends {"t":"auth","ok":true} once the channel opens. An
-      // answer but no channel means the direct connection was blocked.
       setTimeout(() => { if (!authed && link === l) fail(WHY.blocked); }, 10000);
+      return "ok";
+    }
+
+    try {
+      const raw = unb64u(store.get("key", ""));
+      ck = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+      topic = await topicFor(raw);
+      room = await openRoom(topic, onPeers, onEnvelope);
+      if (done) return;
+      if (room) {
+        retry = 0; // the relay is reachable: no need to back off
+        room.onClose = () => { if (!done) fail(); };
+        if (laptopHere) return; // viaRoom() is under way
+        // Not in the room: maybe an older bouse that only listens on ntfy.sh.
+        const got = await viaNtfy();
+        if (done || got === "ok" || started) return; // connected, or the laptop showed up in the room
+        try { pc && pc.close(); } catch {}
+        if (!laptopHere) waitForLaptop(); // stay in the room until it shows up
+        return;
+      }
+      const got = await viaNtfy();
+      if (got !== "ok") fail(WHY[got] || WHY.silent);
     } catch (e) {
-      fail(stage === "listen" ? WHY.silent : undefined); // the 12 s wait ran out
+      fail(stage === "listen" ? WHY.silent : undefined);
     }
   }
 
@@ -1731,6 +1872,7 @@
   function startLive() {
     liveview.classList.remove("playing");
     if (!authed) { liveMsg("Not connected", "Live view starts as soon as your laptop is back."); return; }
+    if (viaRelay) { liveMsg("Live view needs a direct connection", "This network blocks a direct connection, so only the mouse and keyboard come through. Use the same Wi-Fi or a hotspot to see your screen."); return; }
     if (!laptopLive) { liveMsg("Update bouse on your laptop", "This version of bouse on your laptop can’t share its screen yet."); return; }
     liveMsg("Connecting to your screen…");
     send({ t: "live", on: true });

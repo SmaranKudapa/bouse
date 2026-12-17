@@ -4,13 +4,16 @@ and accelerometer work with no certificate setup) and connects straight to
 this laptop over WebRTC.
 
 To start a WebRTC connection the two sides swap a short "offer" and "answer".
-They swap them through ntfy.sh, a free public message relay. Everything sent
-through it is compressed and then encrypted (AES-256-GCM) with a key that only
-the laptop and the phone know: it's in the QR code you scan. The relay only
-ever sees ciphertext under a random-looking topic name.
+They swap them through bouse's own relay (a small Cloudflare Worker, see
+relay/), and through ntfy.sh for older copies. Everything sent through either
+is compressed and then encrypted (AES-256-GCM) with a key that only the
+laptop and the phone know: it's in the QR code you scan. The relays only ever
+see ciphertext under a random-looking room name.
 
-After that, mouse input flows directly phone -> laptop (peer to peer on your
-Wi-Fi), not through any server.
+After that, mouse input flows directly phone -> laptop (peer to peer),
+not through any server. If the network blocks that (campus Wi-Fi, phone
+data), the phone sends its (still encrypted) input through bouse's relay
+instead: a little slower, but it works anywhere.
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 log = logging.getLogger("bouse.cloud")
 
 DEFAULT_RELAY = "https://ntfy.sh"
+DEFAULT_BRIDGE = "wss://bouse-relay.bouse.workers.dev"  # bouse's own relay (relay/worker.js)
 DEFAULT_SITE = "https://bouse-sigma.vercel.app"
 STUN = "stun:stun.l.google.com:19302"
 MAX_AGE = 120  # seconds: ignore offers older than this (replays)
@@ -94,7 +98,8 @@ def pairing_url(site: str, key: bytes) -> str:
 # The agent
 # --------------------------------------------------------------------------- #
 class CloudAgent:
-    def __init__(self, key: bytes, handle, ctl, relay: str = DEFAULT_RELAY, screen=None) -> None:
+    def __init__(self, key: bytes, handle, ctl, relay: str = DEFAULT_RELAY, screen=None,
+                 bridge: str | None = DEFAULT_BRIDGE) -> None:
         self.screen = screen  # live view (None if screen capture isn't available)
         self.key = key
         self.topic = topic_for(key)
@@ -104,29 +109,88 @@ class CloudAgent:
         self.peers: set = set()
         self.seen: set[str] = set()
         self.status = "starting"
+        self.bridge = (bridge or "").rstrip("/")
+        if "SUBDOMAIN" in self.bridge:
+            self.bridge = ""  # not deployed yet
+        self.ws = None  # the bridge socket, while connected
+        self.pipes: dict[str, dict] = {}  # sid -> {"n": last input number} for phones going through the relay
 
     async def run(self) -> None:
-        delay = 1.0
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_read=90)) as http:
             self.http = http
-            while True:
-                try:
-                    async with http.get(f"{self.relay}/{self.topic}/json") as r:
-                        r.raise_for_status()
-                        self.status = "ready"
-                        log.info("Cloud mode ready (waiting for your phone)")
-                        delay = 1.0
-                        async for line in r.content:
-                            if line.strip():
-                                self._on_relay_line(line)
-                except asyncio.CancelledError:
-                    raise
-                except Exception as e:
-                    self.status = "offline"
-                    log.warning("Can't reach the relay (%s%s). Retrying in %.0fs", e.__class__.__name__,
-                                f" {e.status}" if getattr(e, "status", None) else "", delay)
-                await asyncio.sleep(delay)
-                delay = min(delay * 2, 30)
+            jobs = [self._ntfy_loop()]
+            if self.bridge:
+                jobs.append(self._bridge_loop())
+            await asyncio.gather(*jobs)
+
+    # ---- bouse's own relay -------------------------------------------- #
+    async def _bridge_loop(self) -> None:
+        delay, said = 1.0, False
+        url = f"{self.bridge}/r/{self.topic}?role=laptop"
+        while True:
+            try:
+                async with self.http.ws_connect(url, heartbeat=30, timeout=aiohttp.ClientWSTimeout(ws_close=5)) as ws:
+                    self.ws = ws
+                    delay = 1.0
+                    if not said:
+                        log.info("Connected to the bouse relay")
+                        said = True
+                    async for m in ws:
+                        if m.type != aiohttp.WSMsgType.TEXT:
+                            continue
+                        try:
+                            env = json.loads(m.data)
+                        except ValueError:
+                            continue
+                        if env.get("relay") == "peers":
+                            if not env.get("phones"):
+                                self._end_pipes()
+                            continue
+                        await self._on_envelope(env, self._bridge_send)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                if said:
+                    log.warning("Lost the bouse relay (%s). Retrying", e.__class__.__name__)
+                said = False
+            self.ws = None
+            self._end_pipes()
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 30)
+
+    async def _bridge_send(self, obj: dict) -> None:
+        if self.ws is None or self.ws.closed:
+            raise ConnectionError("not connected to the bouse relay")
+        await self.ws.send_str(json.dumps({"from": "laptop", "data": seal(self.key, obj)}))
+
+    def _end_pipes(self) -> None:
+        if self.pipes:
+            log.info("Phone disconnected (relay)")
+            self.pipes.clear()
+            self.ctl.release_all()
+
+    # ---- ntfy.sh -------------------------------------------------------- #
+    async def _ntfy_loop(self) -> None:
+        delay = 1.0
+        http = self.http
+        while True:
+            try:
+                async with http.get(f"{self.relay}/{self.topic}/json") as r:
+                    r.raise_for_status()
+                    self.status = "ready"
+                    log.info("Cloud mode ready (waiting for your phone)")
+                    delay = 1.0
+                    async for line in r.content:
+                        if line.strip():
+                            self._on_relay_line(line)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                self.status = "offline"
+                log.warning("Can't reach the relay (%s%s). Retrying in %.0fs", e.__class__.__name__,
+                            f" {e.status}" if getattr(e, "status", None) else "", delay)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 30)
 
     def _on_relay_line(self, line: bytes) -> None:
         try:
@@ -137,25 +201,70 @@ class CloudAgent:
             return
         try:
             env = json.loads(ev.get("message", ""))
-            if env.get("from") != "phone":
-                return
+        except ValueError:
+            return
+        asyncio.create_task(self._on_envelope(env, self._post))
+
+    async def _on_envelope(self, env: dict, reply) -> None:
+        """A sealed message from the phone, through either relay. reply(obj) answers the same way."""
+        if not isinstance(env, dict) or env.get("from") != "phone":
+            return
+        try:
             msg = open_sealed(self.key, env["data"])
         except Exception:
             return  # not ours, or tampered with: ignore silently
-        sid = str(msg.get("sid", ""))
-        if msg.get("type") != "offer" or not sid or sid in self.seen:
+        kind, sid = msg.get("type"), str(msg.get("sid", ""))
+        if not sid:
+            return
+        if kind == "in":  # input through the relay
+            pipe = self.pipes.get(sid)
+            n = msg.get("n")
+            if pipe is None or not isinstance(n, int) or n <= pipe["n"]:
+                return  # unknown session, or a replayed / out-of-date message
+            pipe["n"] = n
+            m = msg.get("m")
+            if not isinstance(m, dict):
+                return
+            if m.get("t") == "ping":
+                await self._pipe_out(sid, {"t": "pong", "id": m.get("id")}, reply)
+            elif m.get("t") == "bye":
+                self.pipes.pop(sid, None)
+                self.ctl.release_all()
+                log.info("Phone disconnected (relay)")
+            elif m.get("t") != "live":  # no live view through the relay
+                try:
+                    self.handle(self.ctl, m)
+                except (ValueError, TypeError, KeyError, AttributeError):
+                    pass
+                except Exception:
+                    log.exception("Input failed")
+            return
+        if kind not in ("offer", "pipe") or sid in self.seen:
             return
         if abs(time.time() - float(msg.get("ts", 0))) > MAX_AGE:
             return
         self.seen.add(sid)
-        asyncio.create_task(self._accept(sid, msg["sdp"]))
+        if kind == "offer":
+            asyncio.create_task(self._accept(sid, msg["sdp"], reply))
+        else:  # the direct connection was blocked: carry input through the relay
+            self.pipes = {sid: {"n": 0}}  # one phone at a time
+            log.info("Phone connected (through the bouse relay: this network blocks a direct connection)")
+            await self._pipe_out(sid, {"t": "auth", "ok": True, "host": socket.gethostname(), "os": sys.platform,
+                                       "live": False, "via": "relay"}, reply)
+
+    async def _pipe_out(self, sid: str, m: dict, reply) -> None:
+        try:
+            await reply({"type": "out", "sid": sid, "m": m})
+        except Exception:
+            pass
 
     async def _post(self, obj: dict) -> None:
         body = json.dumps({"from": "laptop", "data": seal(self.key, obj)})
         async with self.http.post(f"{self.relay}/{self.topic}", data=body.encode()) as r:
             r.raise_for_status()
 
-    async def _accept(self, sid: str, offer_sdp: str) -> None:
+    async def _accept(self, sid: str, offer_sdp: str, reply=None) -> None:
+        reply = reply or self._post
         # Imported here so the local (WebSocket) mode still works if aiortc is missing.
         from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
 
@@ -219,11 +328,12 @@ class CloudAgent:
                 import live
                 pc.addTrack(live.make_track(self.screen, live_wanted))
             await pc.setLocalDescription(await pc.createAnswer())  # gathers all candidates
-            await self._post({"type": "answer", "sid": sid, "sdp": pc.localDescription.sdp, "ts": time.time()})
+            await reply({"type": "answer", "sid": sid, "sdp": pc.localDescription.sdp, "ts": time.time()})
             await asyncio.sleep(20)
             if not opened and pc in self.peers:  # answered, but nothing got through
-                log.info("Phone couldn't connect: this network blocks a direct connection "
-                         "(same Wi-Fi or a phone hotspot fixes it)")
+                if not self.pipes:
+                    log.info("Phone couldn't connect: this network blocks a direct connection "
+                             "(same Wi-Fi or a phone hotspot fixes it)")
                 self.peers.discard(pc)
                 await pc.close()
         except Exception as e:

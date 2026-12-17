@@ -612,7 +612,7 @@ class Bouse:
     def __init__(self, port: int = 8765, host: str = "0.0.0.0", https: bool = True,
                  cloud: bool = True, site: str | None = None, relay: str | None = None,
                  dry_run: bool = False, new_code: bool = False, code: str | None = None,
-                 new_key: bool = False) -> None:
+                 new_key: bool = False, bridge: str | None = None) -> None:
         self.port, self.host = port, host
         self.code = load_code(new_code, code)
         self.ctl = Controller(dry_run=dry_run)
@@ -654,7 +654,8 @@ class Bouse:
                 if importlib.util.find_spec("aiortc") is None:
                     raise ImportError("aiortc")
                 key = cloudmod.load_or_make_key(KEY_FILE, new=new_key)
-                self.agent = cloudmod.CloudAgent(key, handle, self.ctl, relay or cloudmod.DEFAULT_RELAY, screen=self.screen)
+                self.agent = cloudmod.CloudAgent(key, handle, self.ctl, relay or cloudmod.DEFAULT_RELAY, screen=self.screen,
+                                                 bridge=bridge or cloudmod.DEFAULT_BRIDGE)
                 self.cloud_url = cloudmod.pairing_url(site or cloudmod.DEFAULT_SITE, key)
             except ImportError as e:
                 self.notes.append(f"Web mode is off: run  pip install -r requirements.txt  to get 'aiortc'. ({e})")
@@ -716,7 +717,8 @@ def main() -> None:
     p.add_argument("--no-https", action="store_true", help="no local HTTPS (local air mouse won't work)")
     p.add_argument("--no-cloud", action="store_true", help="don't use the web version (bouse on Vercel)")
     p.add_argument("--site", help="address of the web version")
-    p.add_argument("--relay", help="message relay for connecting the web version")
+    p.add_argument("--relay", help="ntfy-style message relay for connecting the web version")
+    p.add_argument("--bridge", help="bouse relay (WebSocket) address, e.g. wss://bouse-relay.example.workers.dev")
     p.add_argument("--host", default="0.0.0.0", help="interface to listen on")
     p.add_argument("--new-code", action="store_true", help="make a new local pairing code")
     p.add_argument("--new-key", action="store_true", help="make a new web pairing key (re-scan the QR)")
@@ -738,7 +740,7 @@ def main() -> None:
 
     b = Bouse(port=args.port, host=args.host, https=not args.no_https, cloud=not args.no_cloud,
               site=args.site, relay=args.relay, dry_run=args.dry_run, new_code=args.new_code,
-              code=args.code, new_key=args.new_key)
+              code=args.code, new_key=args.new_key, bridge=args.bridge)
     b.banner(args.dry_run)
     try:
         asyncio.run(b.run())
