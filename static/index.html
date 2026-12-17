@@ -1537,13 +1537,13 @@
   // With the phone face up, the front camera sees the ceiling slide past as
   // the phone moves, so how far the picture shifts is how far the phone moved
   // (a real velocity reading, unlike the accelerometer). Each frame is shrunk
-  // to 64x64 grey pixels and compared with a reference frame by phase
+  // to 128x128 grey pixels and compared with a reference frame by phase
   // correlation (FFT); the reference is renewed whenever the shift grows big.
   // Frames never leave the phone.
   // Which way is which depends on the camera and how the browser rotates its
   // picture, so the first few strong slides are checked against the motion
   // sensors and the directions are fixed up automatically (then remembered).
-  const N = 64, LOG2N = 6;
+  const N = 128, LOG2N = 7;
   const cam = {
     state: "off", view: "", live: false, stream: null, video: $("#deskcam"), canvas: null, ctx: null,
     key: null, su: 0, sv: 0, eu: 0, ev: 0, goodAt: 0, lowSince: 0, rvfc: 0, last: 0, vu: 0, vv: 0,
@@ -1577,7 +1577,7 @@
   function grabFrame() {
     const v = cam.video, vw = v.videoWidth, vh = v.videoHeight;
     if (!vw || !vh) return null;
-    const c = Math.round(Math.min(vw, vh) * 0.3); // the middle of the picture (least affected by turning)
+    const c = Math.round(Math.min(vw, vh) * 0.5); // the middle half of the picture
     cam.ctx.drawImage(v, (vw - c) / 2, (vh - c) / 2, c, c, 0, 0, N, N);
     const px = cam.ctx.getImageData(0, 0, N, N).data;
     const re = new Float32Array(N * N), im = new Float32Array(N * N);
@@ -1655,7 +1655,7 @@
     const spin = Math.abs(lastRot.z) > 60; // turning the phone on the desk: don't read that as sliding
     if (!cam.key || lifted || spin) { resetKey(); return; }
     const r = correlate(cam.key, f);
-    const good = r.conf > 0.2 && f.contrast > 1;
+    const good = r.conf > 0.15 && f.contrast > 1;
     if (!good) {
       if (!cam.lowSince) cam.lowSince = now;
       if (now - cam.lowSince > 800 && cam.view !== "dark") { cam.live = false; setCamView("dark"); }
@@ -1671,7 +1671,7 @@
     cam.eu = eu; cam.ev = ev;
     if (dt) calibrate(du / dt, dv / dt, dt);
     // Moved far from the reference frame: this frame becomes the new reference.
-    if (Math.abs(r.u) > 10 || Math.abs(r.v) > 10) { cam.key = f; cam.eu -= r.u; cam.ev -= r.v; }
+    if (Math.abs(r.u) > 20 || Math.abs(r.v) > 20) { cam.key = f; cam.eu -= r.u; cam.ev -= r.v; }
     if (!du && !dv) return;
     // Shift (fraction of the picture) -> pointer pixels.
     const m = cam.map || { xu: 1, xv: 0, yu: 0, yv: 1 };
@@ -1783,7 +1783,7 @@
         for (const p of pts.values()) p.el.classList.add("dragging");
       }
       const v = Math.hypot(dx, dy) / dt; // CSS px per ms
-      const gain = 1.8 * cfg.sens * (1 + cfg.accel * Math.min(Math.max(v - 0.15, 0), 2.5));
+      const gain = 5.4 * cfg.sens * (1 + cfg.accel * Math.min(Math.max(v - 0.15, 0), 2.5));
       mx += dx * gain; my += dy * gain;
       schedule();
     } else if (count === 2) {
@@ -1854,7 +1854,7 @@
   let mouseDown = false;
   pad.addEventListener("mousedown", () => (mouseDown = true));
   window.addEventListener("mouseup", () => (mouseDown = false));
-  pad.addEventListener("mousemove", (e) => { if (mouseDown && mode === "touch") { mx += e.movementX * 1.8 * cfg.sens; my += e.movementY * 1.8 * cfg.sens; schedule(); } });
+  pad.addEventListener("mousemove", (e) => { if (mouseDown && mode === "touch") { mx += e.movementX * 5.4 * cfg.sens; my += e.movementY * 5.4 * cfg.sens; schedule(); } });
 
   // ------------------------------------------------------------------ recenter (air mode)
   $("#recenter").addEventListener("pointerdown", (e) => {
